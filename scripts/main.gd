@@ -749,9 +749,18 @@ func _load_city() -> void:
 		var tile: Area3D = tile_nodes[key]
 		_apply_building(tile, mode)
 	for key in built_tiles.keys():
-		if int(built_tiles[key]) == BuildMode.ROAD:
-			var coords := key.split(",")
-			_refresh_road_visuals_around(Vector2i(int(coords[0]), int(coords[1])))
+		var restored_mode := int(built_tiles[key])
+		var coords := key.split(",")
+		var restored_cell := Vector2i(int(coords[0]), int(coords[1]))
+		if restored_mode == BuildMode.ROAD or restored_mode == BuildMode.TUNNEL or restored_mode == BuildMode.BRIDGE:
+			_refresh_road_visuals_around(restored_cell)
+		if restored_mode == BuildMode.TUNNEL:
+			var tunnel_span := city_grid.tunnel_span(restored_cell, BuildMode.ROAD)
+			if not tunnel_span.is_empty():
+				var tunnel_axis := city_grid.tunnel_axis(restored_cell, BuildMode.ROAD)
+				for i in range(tunnel_span.size()):
+					var tunnel_key := "%d,%d" % [tunnel_span[i].x, tunnel_span[i].y]
+					_create_tunnel_visual(tile_nodes[tunnel_key], tunnel_axis, i == 0, i == tunnel_span.size() - 1)
 	_update_population()
 	_update_ui()
 	mode_label.text = "城市存档读取完成。"
