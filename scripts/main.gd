@@ -4,7 +4,7 @@ const MAP_SIZE := 20
 const TILE_SIZE := 2.0
 const STARTING_MONEY := 50000
 
-enum BuildMode { SELECT, ROAD, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, PARK }
+enum BuildMode { SELECT, ROAD, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, PARK, DEMOLISH }
 
 var build_mode: BuildMode = BuildMode.ROAD
 var money := STARTING_MONEY
@@ -12,6 +12,11 @@ var population := 0
 var happiness := 70
 var built_tiles: Dictionary = {}
 var tile_materials: Dictionary = {}
+var tile_nodes: Dictionary = {}
+var economy_clock := 0.0
+var economy_period := 30.0
+var last_income := 0
+var last_expenses := 0
 var camera_pivot: Node3D
 var camera: Camera3D
 var status_label: Label
@@ -26,14 +31,16 @@ const MODE_NAMES := {
 	BuildMode.RESIDENTIAL: "住宅区",
 	BuildMode.COMMERCIAL: "商业区",
 	BuildMode.INDUSTRIAL: "工业区",
-	BuildMode.PARK: "公园"
+	BuildMode.PARK: "公园",
+	BuildMode.DEMOLISH: "拆除"
 }
 const MODE_COSTS := {
 	BuildMode.ROAD: 100,
 	BuildMode.RESIDENTIAL: 500,
 	BuildMode.COMMERCIAL: 700,
 	BuildMode.INDUSTRIAL: 600,
-	BuildMode.PARK: 300
+	BuildMode.PARK: 300,
+	BuildMode.DEMOLISH: 0
 }
 const MODE_COLORS := {
 	BuildMode.ROAD: Color(0.22, 0.24, 0.27),
@@ -102,6 +109,7 @@ func _create_map() -> void:
 			collision.position.y = 0
 			tile.add_child(collision)
 			map_root.add_child(tile)
+			tile_nodes["%d,%d" % [x, z]] = tile
 
 func _create_camera() -> void:
 	camera_pivot = Node3D.new()
@@ -158,6 +166,20 @@ func _create_ui() -> void:
 	_add_tool_button(row, "商业 $700", BuildMode.COMMERCIAL)
 	_add_tool_button(row, "工业 $600", BuildMode.INDUSTRIAL)
 	_add_tool_button(row, "公园 $300", BuildMode.PARK)
+	_add_tool_button(row, "拆除", BuildMode.DEMOLISH)
+	var management_row := HBoxContainer.new()
+	management_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	tools.add_child(management_row)
+	var save_button := Button.new()
+	save_button.text = "保存城市"
+	save_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_button.pressed.connect(_save_city)
+	management_row.add_child(save_button)
+	var load_button := Button.new()
+	load_button.text = "读取存档"
+	load_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	load_button.pressed.connect(_load_city)
+	management_row.add_child(load_button)
 
 func _add_tool_button(parent: HBoxContainer, caption: String, mode: BuildMode) -> void:
 	var button := Button.new()
@@ -174,7 +196,7 @@ func _set_mode(mode: BuildMode) -> void:
 
 func _update_ui() -> void:
 	if is_instance_valid(status_label):
-		status_label.text = "资金：$%s   人口：%s   幸福度：%s%%   " % [str(money), str(population), str(happiness)]
+		status_label.text = "资金：$%s   人口：%s   幸福度：%s%%" % [str(money), str(population), str(happiness)]
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and event.pressed:
@@ -203,6 +225,31 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 	if build_mode == BuildMode.SELECT:
 		mode_label.text = "地块 %d,%d：%s" % [grid.x + 1, grid.y + 1, str(built_tiles.get(key, "空地"))]
 		return
+	if build_mode == BuildMode.DEMOLISH:
+		if not built_tiles.has(key):
+			mode_label.text = "这里没有可拆除的设施。"
+			return
+		var old_mode := int(built_tiles[key])
+		var refund := int(MODE_COSTS.get(old_mode, 0) * 0.35)
+		money += refund
+		built_tiles.erase(key)
+		for child in area.get_children():
+			if child is MeshInstance3D:
+				child.queue_free()
+			elif child is CollisionShape3D:
+				continue
+		var base_mesh := MeshInstance3D.new()
+		var base_box := BoxMesh.new()
+		base_box.size = Vector3(TILE_SIZE - 0.06, 0.08, TILE_SIZE - 0.06)
+		base_mesh.mesh = base_box
+		var base_mat := StandardMaterial3D.new()
+		base_mat.albedo_color = Color(0.40, 0.55, 0.34) if (grid.x + grid.y) % 2 == 0 else Color(0.37, 0.51, 0.32)
+		base_mesh.material_override = base_mat
+		area.add_child(base_mesh)
+		_update_population()
+		_update_ui()
+		mode_label.text = "拆除完成，返还 $%d。" % refund
+		return
 	if built_tiles.has(key):
 		mode_label.text = "该地块已经建设，请选择空地。"
 		return
@@ -211,7 +258,7 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 		mode_label.text = "资金不足！需要 $%d。" % cost
 		return
 	money -= cost
-	built_tiles[key] = MODE_NAMES[build_mode]
+	built_tiles[key] = int(build_mode)
 	_apply_building(area, build_mode)
 	if build_mode == BuildMode.RESIDENTIAL:
 		population += 20
@@ -241,5 +288,84 @@ func _apply_building(tile: Area3D, mode: BuildMode) -> void:
 	building.position = Vector3(0, 0.4, 0)
 	tile.add_child(building)
 
-func _process(_delta: float) -> void:
-	pass
+func _update_population() -> void:
+	population = 0
+	for value in built_tiles.values():
+		if int(value) == BuildMode.RESIDENTIAL:
+			population += 20
+
+func _save_city() -> void:
+	var save_data := {
+		"version": 1,
+		"money": money,
+		"happiness": happiness,
+		"built_tiles": built_tiles
+	}
+	var file := FileAccess.open("user://city_save.json", FileAccess.WRITE)
+	if file == null:
+		mode_label.text = "保存失败：无法写入本地存档。"
+		return
+	file.store_string(JSON.stringify(save_data))
+	file.close()
+	mode_label.text = "城市已保存到本机。"
+
+func _load_city() -> void:
+	if not FileAccess.file_exists("user://city_save.json"):
+		mode_label.text = "没有找到本地存档。"
+		return
+	var file := FileAccess.open("user://city_save.json", FileAccess.READ)
+	if file == null:
+		mode_label.text = "读取失败：无法打开存档。"
+		return
+	var parsed = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) != TYPE_DICTIONARY or int(parsed.get("version", 0)) != 1:
+		mode_label.text = "存档格式不正确或版本不兼容。"
+		return
+	money = int(parsed.get("money", STARTING_MONEY))
+	happiness = int(parsed.get("happiness", 70))
+	built_tiles.clear()
+	var saved_tiles: Dictionary = parsed.get("built_tiles", {})
+	for key in saved_tiles.keys():
+		var mode := int(saved_tiles[key])
+		if mode < BuildMode.ROAD or mode > BuildMode.PARK:
+			continue
+		built_tiles[key] = mode
+		var tile: Area3D = tile_nodes.get(key)
+		if is_instance_valid(tile):
+			_apply_building(tile, mode)
+	_update_population()
+	_update_ui()
+	mode_label.text = "城市存档读取完成。"
+
+func _process(delta: float) -> void:
+	economy_clock += delta
+	if economy_clock >= economy_period:
+		economy_clock = 0.0
+		_run_economy_cycle()
+
+func _run_economy_cycle() -> void:
+	var residential_count := 0
+	var commercial_count := 0
+	var industrial_count := 0
+	var park_count := 0
+	for value in built_tiles.values():
+		match int(value):
+			BuildMode.RESIDENTIAL:
+				residential_count += 1
+			BuildMode.COMMERCIAL:
+				commercial_count += 1
+			BuildMode.INDUSTRIAL:
+				industrial_count += 1
+			BuildMode.PARK:
+				park_count += 1
+	last_income = residential_count * 35 + commercial_count * 110 + industrial_count * 90
+	last_expenses = (residential_count + commercial_count + industrial_count + park_count) * 12
+	money += last_income - last_expenses
+	if money < 0:
+		happiness = max(0, happiness - 2)
+	else:
+		happiness = min(100, happiness + min(1, park_count))
+	_update_ui()
+	if is_instance_valid(mode_label):
+		mode_label.text = "本期税收 $%d，维护费 $%d，净收入 $%d。" % [last_income, last_expenses, last_income - last_expenses]
