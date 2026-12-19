@@ -130,5 +130,17 @@ func load_dictionary(data: Dictionary) -> bool:
 	for item in incoming:
 		if not item is Dictionary:
 			return false
+		var terrain: Variant = item.get("terrain", Terrain.PLAIN)
+		var elevation: Variant = item.get("elevation", 0.0)
+		if typeof(terrain) != TYPE_INT or int(terrain) < Terrain.PLAIN or int(terrain) > Terrain.COAST:
+			return false
+		if typeof(elevation) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(elevation)):
+			return false
+		if float(elevation) < -20.0 or float(elevation) > 40.0:
+			return false
+		if item.has("zone") and typeof(item["zone"]) != TYPE_INT:
+			return false
+		if item.has("road_mask") and typeof(item["road_mask"]) != TYPE_INT:
+			return false
 	cells = incoming.duplicate(true)
 	return true
