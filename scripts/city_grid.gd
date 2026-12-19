@@ -1,0 +1,108 @@
+extends RefCounted
+class_name CityGrid
+
+## Shared grid data for terrain, zoning and road connectivity.
+## World coordinates are centered around the origin; grid coordinates are zero-based.
+
+enum Terrain { PLAIN, HILL, WATER, COAST }
+
+const DEFAULT_SIZE := 20
+const DEFAULT_TILE_SIZE := 2.0
+const CARDINALS := [
+	Vector2i(0, -1), # north
+	Vector2i(1, 0),  # east
+	Vector2i(0, 1),  # south
+	Vector2i(-1, 0)  # west
+]
+
+var width: int
+var height: int
+var tile_size: float
+var cells: Array[Dictionary] = []
+
+func _init(map_width: int = DEFAULT_SIZE, map_height: int = DEFAULT_SIZE, size: float = DEFAULT_TILE_SIZE) -> void:
+	width = maxi(1, map_width)
+	height = maxi(1, map_height)
+	tile_size = maxf(0.25, size)
+	cells.resize(width * height)
+	for z in range(height):
+		for x in range(width):
+			cells[_index(Vector2i(x, z))] = {
+				"terrain": Terrain.PLAIN,
+				"elevation": 0.0,
+				"road_mask": 0
+			}
+
+func contains(cell: Vector2i) -> bool:
+	return cell.x >= 0 and cell.y >= 0 and cell.x < width and cell.y < height
+
+func _index(cell: Vector2i) -> int:
+	return cell.y * width + cell.x
+
+func get_cell(cell: Vector2i) -> Dictionary:
+	if not contains(cell):
+		return {}
+	return cells[_index(cell)].duplicate(true)
+
+func set_terrain(cell: Vector2i, terrain: int, elevation: float = 0.0) -> bool:
+	if not contains(cell) or terrain < Terrain.PLAIN or terrain > Terrain.COAST:
+		return false
+	var data: Dictionary = cells[_index(cell)]
+	data["terrain"] = terrain
+	data["elevation"] = clampf(elevation, -20.0, 40.0)
+	return true
+
+func set_elevation(cell: Vector2i, elevation: float) -> bool:
+	if not contains(cell):
+		return false
+	cells[_index(cell)]["elevation"] = clampf(elevation, -20.0, 40.0)
+	return true
+
+func world_position(cell: Vector2i) -> Vector3:
+	if not contains(cell):
+		return Vector3.ZERO
+	var elevation := float(cells[_index(cell)].get("elevation", 0.0))
+	return Vector3(
+		(cell.x - width / 2.0 + 0.5) * tile_size,
+		elevation,
+		(cell.y - height / 2.0 + 0.5) * tile_size
+	)
+
+## Bit order follows CARDINALS: north=1, east=2, south=4, west=8.
+func road_connection_mask(cell: Vector2i, road_mode: int) -> int:
+	if not contains(cell):
+		return 0
+	var mask := 0
+	for i in range(CARDINALS.size()):
+		var neighbor: Vector2i = cell + CARDINALS[i]
+		if contains(neighbor) and int(cells[_index(neighbor)].get("zone", -1)) == road_mode:
+			mask |= 1 << i
+	return mask
+
+func set_zone(cell: Vector2i, zone: int) -> bool:
+	if not contains(cell):
+		return false
+	cells[_index(cell)]["zone"] = zone
+	return true
+
+func to_dictionary() -> Dictionary:
+	return {
+		"width": width,
+		"height": height,
+		"tile_size": tile_size,
+		"cells": cells.duplicate(true)
+	}
+
+func load_dictionary(data: Dictionary) -> bool:
+	var incoming: Variant = data.get("cells", null)
+	var incoming_width := int(data.get("width", 0))
+	var incoming_height := int(data.get("height", 0))
+	if not incoming is Array or incoming_width != width or incoming_height != height:
+		return false
+	if incoming.size() != width * height:
+		return false
+	for item in incoming:
+		if not item is Dictionary:
+			return false
+	cells = incoming.duplicate(true)
+	return true
