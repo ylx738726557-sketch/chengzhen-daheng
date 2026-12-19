@@ -4,7 +4,7 @@ const MAP_SIZE := 20
 const TILE_SIZE := 2.0
 const STARTING_MONEY := 50000
 
-enum BuildMode { SELECT, ROAD, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, PARK, DEMOLISH, RAISE_TERRAIN, LOWER_TERRAIN, WATER, LAND }
+enum BuildMode { SELECT, ROAD, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, PARK, BRIDGE, DEMOLISH, RAISE_TERRAIN, LOWER_TERRAIN, WATER, LAND }
 
 var build_mode: BuildMode = BuildMode.ROAD
 var money := STARTING_MONEY
@@ -33,6 +33,7 @@ const MODE_NAMES := {
 	BuildMode.COMMERCIAL: "商业区",
 	BuildMode.INDUSTRIAL: "工业区",
 	BuildMode.PARK: "公园",
+	BuildMode.BRIDGE: "桥梁",
 	BuildMode.DEMOLISH: "拆除",
 	BuildMode.RAISE_TERRAIN: "抬高地形",
 	BuildMode.LOWER_TERRAIN: "降低地形",
@@ -45,6 +46,7 @@ const MODE_COSTS := {
 	BuildMode.COMMERCIAL: 700,
 	BuildMode.INDUSTRIAL: 600,
 	BuildMode.PARK: 300,
+	BuildMode.BRIDGE: 1500,
 	BuildMode.DEMOLISH: 0
 }
 const MODE_COLORS := {
@@ -52,7 +54,8 @@ const MODE_COLORS := {
 	BuildMode.RESIDENTIAL: Color(0.25, 0.68, 0.38),
 	BuildMode.COMMERCIAL: Color(0.25, 0.52, 0.88),
 	BuildMode.INDUSTRIAL: Color(0.85, 0.62, 0.22),
-	BuildMode.PARK: Color(0.12, 0.55, 0.30)
+	BuildMode.PARK: Color(0.12, 0.55, 0.30),
+	BuildMode.BRIDGE: Color(0.48, 0.49, 0.52)
 }
 
 func _ready() -> void:
@@ -172,6 +175,7 @@ func _create_ui() -> void:
 	_add_tool_button(row, "商业 $700", BuildMode.COMMERCIAL)
 	_add_tool_button(row, "工业 $600", BuildMode.INDUSTRIAL)
 	_add_tool_button(row, "公园 $300", BuildMode.PARK)
+	_add_tool_button(row, "桥梁 $1500", BuildMode.BRIDGE)
 	_add_tool_button(row, "拆除", BuildMode.DEMOLISH)
 	var terrain_row := HBoxContainer.new()
 	terrain_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -284,10 +288,14 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 		var base_mat := StandardMaterial3D.new()
 		base_mat.albedo_color = _terrain_color(grid)
 		base_mesh.material_override = base_mat
+		_refresh_water_visual(grid)
 		_refresh_road_visuals_around(grid)
 		_update_population()
 		_update_ui()
 		mode_label.text = "拆除完成，返还 $%d。" % refund
+		return
+	if build_mode == BuildMode.BRIDGE:
+		_place_bridge(area, grid, key)
 		return
 	if int(city_grid.get_cell(grid).get("terrain", CityGrid.Terrain.PLAIN)) == CityGrid.Terrain.WATER:
 		mode_label.text = "该地块是水域，当前版本暂不支持在水上建设。"
@@ -334,6 +342,11 @@ func _apply_building(tile: Area3D, mode: BuildMode) -> void:
 	mesh_instance.material_override = base_mat
 	if mode == BuildMode.ROAD:
 		return
+	if mode == BuildMode.BRIDGE:
+		base_mat.albedo_color = _terrain_color(grid)
+		mesh_instance.material_override = base_mat
+		_create_bridge_visual(tile, city_grid.bridge_axis(grid, BuildMode.ROAD))
+		return
 	var zone_mat := StandardMaterial3D.new()
 	zone_mat.albedo_color = MODE_COLORS[mode]
 	zone_mat.roughness = 0.92
@@ -348,6 +361,60 @@ func _apply_building(tile: Area3D, mode: BuildMode) -> void:
 	building.material_override = building_mat
 	building.position = Vector3(0, 0.4, 0)
 	tile.add_child(building)
+
+func _place_bridge(tile: Area3D, grid: Vector2i, key: String) -> void:
+	if int(city_grid.get_cell(grid).get("terrain", CityGrid.Terrain.PLAIN)) != CityGrid.Terrain.WATER:
+		mode_label.text = "桥梁必须建在水域地块上。"
+		return
+	if built_tiles.has(key):
+		mode_label.text = "该水域地块已经有设施。"
+		return
+	var axis := city_grid.bridge_axis(grid, BuildMode.ROAD)
+	if axis == "none":
+		mode_label.text = "这里没有两岸道路相连的有效跨水路线，请先修建两岸道路。"
+		return
+	var cost := int(MODE_COSTS[BuildMode.BRIDGE])
+	if money < cost:
+		mode_label.text = "资金不足！桥梁需要 $%d。" % cost
+		return
+	money -= cost
+	built_tiles[key] = BuildMode.BRIDGE
+	city_grid.set_zone(grid, BuildMode.BRIDGE)
+	_apply_building(tile, BuildMode.BRIDGE)
+	_update_ui()
+	mode_label.text = "桥梁路段建成（%s），支出 $%d。继续点击同一跨水路线的其他水域地块即可延伸桥面。" % [axis, cost]
+
+func _create_bridge_visual(tile: Area3D, axis: String) -> void:
+	for child in tile.get_children():
+		if child is MeshInstance3D and child.name.begins_with("BridgeVisual_"):
+			child.queue_free()
+	if axis == "none":
+		return
+	var deck_material := StandardMaterial3D.new()
+	deck_material.albedo_color = Color(0.30, 0.32, 0.35)
+	deck_material.roughness = 0.82
+	var rail_material := StandardMaterial3D.new()
+	rail_material.albedo_color = Color(0.72, 0.74, 0.77)
+	rail_material.roughness = 0.68
+	var pier_material := StandardMaterial3D.new()
+	pier_material.albedo_color = Color(0.38, 0.39, 0.40)
+	pier_material.roughness = 0.95
+	var deck_size := Vector3(0.92, 0.16, TILE_SIZE + 0.04)
+	if axis == "east_west":
+		deck_size = Vector3(TILE_SIZE + 0.04, 0.16, 0.92)
+	_add_road_piece(tile, "BridgeVisual_Deck", deck_size, Vector3(0, 0.31, 0), deck_material)
+	for side in [-1.0, 1.0]:
+		var rail_size := Vector3(0.08, 0.34, TILE_SIZE)
+		var rail_position := Vector3(side * 0.48, 0.54, 0)
+		var pier_position := Vector3(side * 0.29, -0.02, 0)
+		var pier_size := Vector3(0.20, 0.55, 0.22)
+		if axis == "east_west":
+			rail_size = Vector3(TILE_SIZE, 0.34, 0.08)
+			rail_position = Vector3(0, 0.54, side * 0.48)
+			pier_position = Vector3(0, -0.02, side * 0.29)
+			pier_size = Vector3(0.22, 0.55, 0.20)
+		_add_road_piece(tile, "BridgeVisual_Rail_%s" % str(side), rail_size, rail_position, rail_material)
+		_add_road_piece(tile, "BridgeVisual_Pier_%s" % str(side), pier_size, pier_position, pier_material)
 
 func _refresh_road_visuals_around(grid: Vector2i) -> void:
 	_refresh_road_visual(grid)
@@ -579,7 +646,7 @@ func _load_city() -> void:
 		if not tile_nodes.has(key):
 			continue
 		var mode := int(saved_tiles[key])
-		if mode < BuildMode.ROAD or mode > BuildMode.PARK:
+		if mode < BuildMode.ROAD or (mode > BuildMode.PARK and mode != BuildMode.BRIDGE):
 			continue
 		built_tiles[key] = mode
 		var coords := key.split(",")
