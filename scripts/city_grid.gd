@@ -160,6 +160,22 @@ func bridge_span(cell: Vector2i, road_mode: int) -> Array[Vector2i]:
 		cursor += direction
 	return result
 
+## World-space center height for the bridge deck, interpolated between both road banks.
+## The deck top is aligned with the road surface on flat or sloped approaches.
+func bridge_deck_center_height(cell: Vector2i, road_mode: int) -> float:
+	var span := bridge_span(cell, road_mode)
+	if span.is_empty():
+		return NAN
+	var axis := bridge_axis(cell, road_mode)
+	var direction := Vector2i(0, 1) if axis == "north_south" else Vector2i(1, 0)
+	var start_bank := span[0] - direction
+	var end_bank := span[span.size() - 1] + direction
+	var start_height := float(cells[_index(start_bank)].get("elevation", 0.0))
+	var end_height := float(cells[_index(end_bank)].get("elevation", 0.0))
+	var selected_index := span.find(cell)
+	var fraction := float(selected_index + 1) / float(span.size() + 1)
+	return lerpf(start_height, end_height, fraction) + 0.0125
+
 func _has_road_bank(cell: Vector2i, direction: Vector2i, road_mode: int) -> bool:
 	var cursor := cell + direction
 	while contains(cursor):
