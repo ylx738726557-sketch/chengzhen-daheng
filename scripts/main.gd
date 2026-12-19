@@ -754,9 +754,13 @@ func _load_city() -> void:
 		var restored_cell := Vector2i(int(coords[0]), int(coords[1]))
 		if restored_mode == BuildMode.ROAD or restored_mode == BuildMode.TUNNEL or restored_mode == BuildMode.BRIDGE:
 			_refresh_road_visuals_around(restored_cell)
-		if restored_mode == BuildMode.TUNNEL:
+		if restored_mode == BuildMode.BRIDGE:
+			var bridge_axis := city_grid.bridge_axis(restored_cell, BuildMode.ROAD)
+			var bridge_tile: Area3D = tile_nodes[key]
+			_create_bridge_visual(bridge_tile, bridge_axis, city_grid.bridge_deck_center_height(restored_cell, BuildMode.ROAD) - city_grid.world_position(restored_cell).y)
+		elif restored_mode == BuildMode.TUNNEL:
 			var tunnel_span := city_grid.tunnel_span(restored_cell, BuildMode.ROAD)
-			if not tunnel_span.is_empty():
+			if not tunnel_span.is_empty() and restored_cell == tunnel_span[0]:
 				var tunnel_axis := city_grid.tunnel_axis(restored_cell, BuildMode.ROAD)
 				for i in range(tunnel_span.size()):
 					var tunnel_key := "%d,%d" % [tunnel_span[i].x, tunnel_span[i].y]
