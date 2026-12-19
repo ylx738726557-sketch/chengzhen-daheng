@@ -252,6 +252,7 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 		var base_mat := StandardMaterial3D.new()
 		base_mat.albedo_color = Color(0.40, 0.55, 0.34) if (grid.x + grid.y) % 2 == 0 else Color(0.37, 0.51, 0.32)
 		base_mesh.material_override = base_mat
+		_refresh_road_visuals_around(grid)
 		_update_population()
 		_update_ui()
 		mode_label.text = "拆除完成，返还 $%d。" % refund
@@ -267,6 +268,7 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 	built_tiles[key] = int(build_mode)
 	city_grid.set_zone(grid, int(build_mode))
 	_apply_building(area, build_mode)
+	_refresh_road_visuals_around(grid)
 	if build_mode == BuildMode.RESIDENTIAL:
 		population += 20
 	elif build_mode == BuildMode.COMMERCIAL:
@@ -277,9 +279,6 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 	mode_label.text = "%s建设完成！支出 $%d。" % [MODE_NAMES[build_mode], cost]
 
 func _apply_building(tile: Area3D, mode: BuildMode) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = MODE_COLORS[mode]
-	mat.roughness = 0.92
 	var mesh_instance: MeshInstance3D = null
 	for child in tile.get_children():
 		if child is MeshInstance3D:
@@ -293,9 +292,17 @@ func _apply_building(tile: Area3D, mode: BuildMode) -> void:
 		base_box.size = Vector3(TILE_SIZE - 0.06, 0.08, TILE_SIZE - 0.06)
 		mesh_instance.mesh = base_box
 		tile.add_child(mesh_instance)
-	mesh_instance.material_override = mat
+	var base_mat := StandardMaterial3D.new()
+	var grid: Vector2i = tile.get_meta("grid")
+	base_mat.albedo_color = Color(0.40, 0.55, 0.34) if (grid.x + grid.y) % 2 == 0 else Color(0.37, 0.51, 0.32)
+	base_mat.roughness = 1.0
+	mesh_instance.material_override = base_mat
 	if mode == BuildMode.ROAD:
 		return
+	var zone_mat := StandardMaterial3D.new()
+	zone_mat.albedo_color = MODE_COLORS[mode]
+	zone_mat.roughness = 0.92
+	mesh_instance.material_override = zone_mat
 	var building := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(0.95, 0.65, 0.95)
@@ -306,6 +313,50 @@ func _apply_building(tile: Area3D, mode: BuildMode) -> void:
 	building.material_override = building_mat
 	building.position = Vector3(0, 0.4, 0)
 	tile.add_child(building)
+
+func _refresh_road_visuals_around(grid: Vector2i) -> void:
+	_refresh_road_visual(grid)
+	for offset in CityGrid.CARDINALS:
+		_refresh_road_visual(grid + offset)
+
+func _refresh_road_visual(grid: Vector2i) -> void:
+	if not city_grid.contains(grid):
+		return
+	var key := "%d,%d" % [grid.x, grid.y]
+	if not tile_nodes.has(key):
+		return
+	var tile: Area3D = tile_nodes[key]
+	for child in tile.get_children():
+		if child is MeshInstance3D and child.name.begins_with("RoadVisual"):
+			child.queue_free()
+	if int(built_tiles.get(key, -1)) != BuildMode.ROAD:
+		return
+	var asphalt := StandardMaterial3D.new()
+	asphalt.albedo_color = Color(0.16, 0.18, 0.20)
+	asphalt.roughness = 0.96
+	var mask := city_grid.road_connection_mask(grid, BuildMode.ROAD)
+	_add_road_piece(tile, "RoadVisual_Center", Vector3(TILE_SIZE * 0.56, 0.055, TILE_SIZE * 0.56), Vector3(0, 0.065, 0), asphalt)
+	for i in range(CityGrid.CARDINALS.size()):
+		if (mask & (1 << i)) == 0:
+			continue
+		var direction: Vector2i = CityGrid.CARDINALS[i]
+		var piece_size := Vector3(TILE_SIZE * 0.56, 0.055, TILE_SIZE * 0.56)
+		var piece_position := Vector3(direction.x * TILE_SIZE * 0.36, 0.065, direction.y * TILE_SIZE * 0.36)
+		if direction.x != 0:
+			piece_size.x = TILE_SIZE * 0.5
+		else:
+			piece_size.z = TILE_SIZE * 0.5
+		_add_road_piece(tile, "RoadVisual_Arm_%d" % i, piece_size, piece_position, asphalt)
+
+func _add_road_piece(parent: Area3D, piece_name: String, piece_size: Vector3, piece_position: Vector3, material: Material) -> void:
+	var piece := MeshInstance3D.new()
+	piece.name = piece_name
+	var mesh := BoxMesh.new()
+	mesh.size = piece_size
+	piece.mesh = mesh
+	piece.position = piece_position
+	piece.material_override = material
+	parent.add_child(piece)
 
 func _update_population() -> void:
 	population = 0
