@@ -366,24 +366,31 @@ func _place_bridge(tile: Area3D, grid: Vector2i, key: String) -> void:
 	if int(city_grid.get_cell(grid).get("terrain", CityGrid.Terrain.PLAIN)) != CityGrid.Terrain.WATER:
 		mode_label.text = "桥梁必须建在水域地块上。"
 		return
-	if built_tiles.has(key):
-		mode_label.text = "该水域地块已经有设施。"
-		return
-	var axis := city_grid.bridge_axis(grid, BuildMode.ROAD)
-	if axis == "none":
+	var span := city_grid.bridge_span(grid, BuildMode.ROAD)
+	if span.is_empty():
 		mode_label.text = "这里没有两岸道路相连的有效跨水路线，请先修建两岸道路。"
 		return
-	var cost := int(MODE_COSTS[BuildMode.BRIDGE])
-	if money < cost:
-		mode_label.text = "资金不足！桥梁需要 $%d。" % cost
+	var total_cost := span.size() * int(MODE_COSTS[BuildMode.BRIDGE])
+	for bridge_cell in span:
+		var bridge_key := "%d,%d" % [bridge_cell.x, bridge_cell.y]
+		if built_tiles.has(bridge_key):
+			mode_label.text = "跨水路线中已有设施，无法整段施工。"
+			return
+	if money < total_cost:
+		mode_label.text = "资金不足！整段桥梁需要 $%d，当前资金 $%d；未进行施工。" % [total_cost, money]
 		return
-	money -= cost
-	built_tiles[key] = BuildMode.BRIDGE
-	city_grid.set_zone(grid, BuildMode.ROAD)
-	_apply_building(tile, BuildMode.BRIDGE)
-	_refresh_road_visuals_around(grid)
+	# Validate the complete span and total cost before mutating any cell.
+	money -= total_cost
+	for bridge_cell in span:
+		var bridge_key := "%d,%d" % [bridge_cell.x, bridge_cell.y]
+		var bridge_tile: Area3D = tile_nodes[bridge_key]
+		built_tiles[bridge_key] = BuildMode.BRIDGE
+		city_grid.set_zone(bridge_cell, BuildMode.ROAD)
+		_apply_building(bridge_tile, BuildMode.BRIDGE)
+	for bridge_cell in span:
+		_refresh_road_visuals_around(bridge_cell)
 	_update_ui()
-	mode_label.text = "桥梁路段建成（%s），支出 $%d。继续点击同一跨水路线的其他水域地块即可延伸桥面。" % [axis, cost]
+	mode_label.text = "整段桥梁建成！共 %d 格，方向：%s，总支出 $%d。" % [span.size(), city_grid.bridge_axis(grid, BuildMode.ROAD), total_cost]
 
 func _create_bridge_visual(tile: Area3D, axis: String) -> void:
 	for child in tile.get_children():
