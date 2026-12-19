@@ -26,9 +26,32 @@ jobs:
           version: 4.3.0
           use-dotnet: false
       - name: Import and parse project
-        run: godot --headless --editor --path . --quit
+        shell: bash
+        run: |
+          set -o pipefail
+          output="$(godot --headless --editor --path . --quit 2>&1)" || { printf '%s\\n' "$output"; exit 1; }
+          printf '%s\\n' "$output"
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' <<< "$output"; then
+            echo "Godot reported project import or script errors."
+            exit 1
+          fi
       - name: Run city grid unit tests
-        timeout-minutes: 2
-        run: timeout 90s godot --headless --path . --script tests/test_city_grid.gd
+        shell: bash
+        run: |
+          set -o pipefail
+          output="$(timeout 45s godot --headless --path . --script tests/test_city_grid.gd --quit-after 3 2>&1)" || { printf '%s\\n' "$output"; exit 1; }
+          printf '%s\\n' "$output"
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' <<< "$output"; then
+            echo "City grid tests reported an assertion or script error."
+            exit 1
+          fi
       - name: Run main scene startup check
-        run: godot --headless --path . --quit-after 3
+        shell: bash
+        run: |
+          set -o pipefail
+          output="$(godot --headless --path . --quit-after 3 2>&1)" || { printf '%s\\n' "$output"; exit 1; }
+          printf '%s\\n' "$output"
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' <<< "$output"; then
+            echo "Main scene startup reported script errors."
+            exit 1
+          fi
