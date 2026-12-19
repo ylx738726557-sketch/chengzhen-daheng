@@ -345,7 +345,7 @@ func _apply_building(tile: Area3D, mode: BuildMode) -> void:
 	if mode == BuildMode.BRIDGE:
 		base_mat.albedo_color = _terrain_color(grid)
 		mesh_instance.material_override = base_mat
-		_create_bridge_visual(tile, city_grid.bridge_axis(grid, BuildMode.ROAD))
+		_create_bridge_visual(tile, city_grid.bridge_axis(grid, BuildMode.ROAD), city_grid.bridge_deck_center_height(grid, BuildMode.ROAD) - city_grid.world_position(grid).y)
 		return
 	var zone_mat := StandardMaterial3D.new()
 	zone_mat.albedo_color = MODE_COLORS[mode]
@@ -392,7 +392,7 @@ func _place_bridge(tile: Area3D, grid: Vector2i, key: String) -> void:
 	_update_ui()
 	mode_label.text = "整段桥梁建成！共 %d 格，方向：%s，总支出 $%d。" % [span.size(), city_grid.bridge_axis(grid, BuildMode.ROAD), total_cost]
 
-func _create_bridge_visual(tile: Area3D, axis: String) -> void:
+func _create_bridge_visual(tile: Area3D, axis: String, deck_center_y: float) -> void:
 	for child in tile.get_children():
 		if child is MeshInstance3D and child.name.begins_with("BridgeVisual_"):
 			child.queue_free()
@@ -410,16 +410,16 @@ func _create_bridge_visual(tile: Area3D, axis: String) -> void:
 	var deck_size := Vector3(0.92, 0.16, TILE_SIZE + 0.04)
 	if axis == "east_west":
 		deck_size = Vector3(TILE_SIZE + 0.04, 0.16, 0.92)
-	_add_road_piece(tile, "BridgeVisual_Deck", deck_size, Vector3(0, 0.31, 0), deck_material)
+	_add_road_piece(tile, "BridgeVisual_Deck", deck_size, Vector3(0, deck_center_y, 0), deck_material)
 	for side in [-1.0, 1.0]:
 		var rail_size := Vector3(0.08, 0.34, TILE_SIZE)
-		var rail_position := Vector3(side * 0.48, 0.54, 0)
-		var pier_position := Vector3(side * 0.29, -0.02, 0)
+		var rail_position := Vector3(side * 0.48, deck_center_y + 0.25, 0)
+		var pier_position := Vector3(side * 0.29, (deck_center_y - 0.08) * 0.5 - 0.15, 0)
 		var pier_size := Vector3(0.20, 0.55, 0.22)
 		if axis == "east_west":
 			rail_size = Vector3(TILE_SIZE, 0.34, 0.08)
-			rail_position = Vector3(0, 0.54, side * 0.48)
-			pier_position = Vector3(0, -0.02, side * 0.29)
+			rail_position = Vector3(0, deck_center_y + 0.25, side * 0.48)
+			pier_position = Vector3(0, (deck_center_y - 0.08) * 0.5 - 0.15, side * 0.29)
 			pier_size = Vector3(0.22, 0.55, 0.20)
 		_add_road_piece(tile, "BridgeVisual_Rail_%s" % str(side), rail_size, rail_position, rail_material)
 		_add_road_piece(tile, "BridgeVisual_Pier_%s" % str(side), pier_size, pier_position, pier_material)
