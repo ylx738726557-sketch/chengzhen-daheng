@@ -45,7 +45,7 @@ func get_cell(cell: Vector2i) -> Dictionary:
 	return cells[_index(cell)].duplicate(true)
 
 func set_terrain(cell: Vector2i, terrain: int, elevation: float = 0.0) -> bool:
-	if not contains(cell) or terrain < Terrain.PLAIN or terrain > Terrain.COAST:
+	if not contains(cell) or terrain < Terrain.PLAIN or terrain > Terrain.COAST or not is_finite(elevation):
 		return false
 	var data: Dictionary = cells[_index(cell)]
 	data["terrain"] = terrain
@@ -53,7 +53,7 @@ func set_terrain(cell: Vector2i, terrain: int, elevation: float = 0.0) -> bool:
 	return true
 
 func set_elevation(cell: Vector2i, elevation: float) -> bool:
-	if not contains(cell):
+	if not contains(cell) or not is_finite(elevation):
 		return false
 	cells[_index(cell)]["elevation"] = clampf(elevation, -20.0, 40.0)
 	return true
