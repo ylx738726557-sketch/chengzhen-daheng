@@ -109,11 +109,11 @@ func _create_camera() -> void:
 	add_child(camera_pivot)
 	camera = Camera3D.new()
 	camera.position = Vector3(22, 25, 22)
-	camera.look_at(Vector3.ZERO, Vector3.UP)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 43
-	camera.current = true
 	camera_pivot.add_child(camera)
+	camera.look_at(Vector3.ZERO, Vector3.UP)
+	camera.current = true
 
 func _create_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -191,6 +191,7 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 	var origin := camera.project_ray_origin(screen_pos)
 	var direction := camera.project_ray_normal(screen_pos)
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 300.0)
+	query.collide_with_areas = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return
