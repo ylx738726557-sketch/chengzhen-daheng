@@ -311,7 +311,7 @@ func _update_population() -> void:
 
 func _save_city() -> void:
 	var save_data := {
-		"version": 1,
+		"version": 2,
 		"money": money,
 		"happiness": happiness,
 		"built_tiles": built_tiles
@@ -334,24 +334,47 @@ func _load_city() -> void:
 		return
 	var parsed = JSON.parse_string(file.get_as_text())
 	file.close()
-	if typeof(parsed) != TYPE_DICTIONARY or int(parsed.get("version", 0)) != 1:
+	if typeof(parsed) != TYPE_DICTIONARY or int(parsed.get("version", 0)) not in [1, 2]:
 		mode_label.text = "存档格式不正确或版本不兼容。"
 		return
-	money = int(parsed.get("money", STARTING_MONEY))
-	happiness = int(parsed.get("happiness", 70))
+	if typeof(parsed.get("built_tiles", {})) != TYPE_DICTIONARY:
+		mode_label.text = "存档地块数据损坏，未覆盖当前城市。"
+		return
+
+	# 先清理旧城市的建筑模型，避免重复读档时模型叠加。
+	for key in tile_nodes.keys():
+		var tile: Area3D = tile_nodes[key]
+		_reset_tile_visual(tile, Vector2i(int(key.split(",")[0]), int(key.split(",")[1])))
 	built_tiles.clear()
+	money = max(0, int(parsed.get("money", STARTING_MONEY)))
+	happiness = clampi(int(parsed.get("happiness", 70)), 0, 100)
 	var saved_tiles: Dictionary = parsed.get("built_tiles", {})
 	for key in saved_tiles.keys():
+		if not tile_nodes.has(key):
+			continue
 		var mode := int(saved_tiles[key])
 		if mode < BuildMode.ROAD or mode > BuildMode.PARK:
 			continue
 		built_tiles[key] = mode
-		var tile: Area3D = tile_nodes.get(key)
-		if is_instance_valid(tile):
-			_apply_building(tile, mode)
+		var tile: Area3D = tile_nodes[key]
+		_apply_building(tile, mode)
 	_update_population()
 	_update_ui()
 	mode_label.text = "城市存档读取完成。"
+
+func _reset_tile_visual(tile: Area3D, grid: Vector2i) -> void:
+	for child in tile.get_children():
+		if child is MeshInstance3D:
+			child.queue_free()
+	var base_mesh := MeshInstance3D.new()
+	var base_box := BoxMesh.new()
+	base_box.size = Vector3(TILE_SIZE - 0.06, 0.08, TILE_SIZE - 0.06)
+	base_mesh.mesh = base_box
+	var base_mat := StandardMaterial3D.new()
+	base_mat.albedo_color = Color(0.40, 0.55, 0.34) if (grid.x + grid.y) % 2 == 0 else Color(0.37, 0.51, 0.32)
+	base_mat.roughness = 1.0
+	base_mesh.material_override = base_mat
+	tile.add_child(base_mesh)
 
 func _process(delta: float) -> void:
 	economy_clock += delta
