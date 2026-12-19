@@ -746,6 +746,10 @@ func _load_city() -> void:
 		if typeof(parsed.get("city_grid", {})) != TYPE_DICTIONARY or not loaded_grid.load_dictionary(parsed.get("city_grid", {})):
 			mode_label.text = "存档地形数据损坏，未覆盖当前城市。"
 			return
+	var saved_tiles: Dictionary = parsed.get("built_tiles", {})
+	if not _validate_saved_tiles(saved_tiles, loaded_grid):
+		mode_label.text = "存档建筑数据损坏，未覆盖当前城市。"
+		return
 
 	# 完成数据校验后再清理旧城市，避免损坏存档破坏当前进度。
 	for key in tile_nodes.keys():
@@ -762,7 +766,6 @@ func _load_city() -> void:
 		_refresh_water_visual(cell)
 	money = max(0, int(parsed.get("money", STARTING_MONEY)))
 	happiness = clampi(int(parsed.get("happiness", 70)), 0, 100)
-	var saved_tiles: Dictionary = parsed.get("built_tiles", {})
 	for key in saved_tiles.keys():
 		if not tile_nodes.has(key):
 			continue
@@ -795,6 +798,32 @@ func _load_city() -> void:
 	_update_population()
 	_update_ui()
 	mode_label.text = "城市存档读取完成。"
+
+func _validate_saved_tiles(saved_tiles: Dictionary, loaded_grid: CityGrid) -> bool:
+	for key in saved_tiles.keys():
+		if typeof(key) != TYPE_STRING:
+			return false
+		var coordinates := String(key).split(",")
+		if coordinates.size() != 2 or not coordinates[0].is_valid_int() or not coordinates[1].is_valid_int():
+			return false
+		if not tile_nodes.has(key):
+			return false
+		if typeof(saved_tiles[key]) != TYPE_INT:
+			return false
+		var mode := int(saved_tiles[key])
+		if mode < BuildMode.ROAD or (mode > BuildMode.PARK and mode not in [BuildMode.BRIDGE, BuildMode.TUNNEL]):
+			return false
+		var cell := Vector2i(int(coordinates[0]), int(coordinates[1]))
+		var terrain := int(loaded_grid.get_cell(cell).get("terrain", CityGrid.Terrain.PLAIN))
+		if mode == BuildMode.BRIDGE and terrain != CityGrid.Terrain.WATER:
+			return false
+		if mode == BuildMode.TUNNEL:
+			var elevation := float(loaded_grid.get_cell(cell).get("elevation", 0.0))
+			if terrain != CityGrid.Terrain.HILL or elevation <= 1.0:
+				return false
+		if mode not in [BuildMode.BRIDGE, BuildMode.TUNNEL] and terrain == CityGrid.Terrain.WATER:
+			return false
+	return true
 
 func _reset_tile_visual(tile: Area3D, grid: Vector2i) -> void:
 	for child in tile.get_children():
