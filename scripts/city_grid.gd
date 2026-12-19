@@ -136,6 +136,30 @@ func bridge_axis(cell: Vector2i, road_mode: int) -> String:
 		return "east_west"
 	return "none"
 
+## Returns every water cell in the continuous span between two road banks.
+## The selected cell must belong to a valid crossing; otherwise the result is empty.
+func bridge_span(cell: Vector2i, road_mode: int) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var axis := bridge_axis(cell, road_mode)
+	if axis == "none":
+		return result
+	var direction := Vector2i(0, 1) if axis == "north_south" else Vector2i(1, 0)
+	var first := cell
+	while contains(first - direction) and int(cells[_index(first - direction)].get("terrain", Terrain.PLAIN)) == Terrain.WATER:
+		first -= direction
+	var last := cell
+	while contains(last + direction) and int(cells[_index(last + direction)].get("terrain", Terrain.PLAIN)) == Terrain.WATER:
+		last += direction
+	if not _has_road_bank(first, -direction, road_mode) or not _has_road_bank(last, direction, road_mode):
+		return result
+	var cursor := first
+	while true:
+		result.append(cursor)
+		if cursor == last:
+			break
+		cursor += direction
+	return result
+
 func _has_road_bank(cell: Vector2i, direction: Vector2i, road_mode: int) -> bool:
 	var cursor := cell + direction
 	while contains(cursor):
