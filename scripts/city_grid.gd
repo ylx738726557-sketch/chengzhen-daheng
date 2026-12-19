@@ -85,6 +85,30 @@ func road_degree(cell: Vector2i, road_mode: int) -> int:
 func road_shape(cell: Vector2i, road_mode: int) -> String:
 	return _connection_shape(road_connection_mask(cell, road_mode))
 
+## Absolute elevation change per world unit between adjacent road cells.
+## Returns INF for invalid or non-adjacent cells.
+func road_grade(cell: Vector2i, neighbor: Vector2i) -> float:
+	if not contains(cell) or not contains(neighbor):
+		return INF
+	var offset: Vector2i = neighbor - cell
+	if absi(offset.x) + absi(offset.y) != 1:
+		return INF
+	var from_height := float(cells[_index(cell)].get("elevation", 0.0))
+	var to_height := float(cells[_index(neighbor)].get("elevation", 0.0))
+	return absf(to_height - from_height) / tile_size
+
+func road_slope_class(cell: Vector2i, neighbor: Vector2i) -> String:
+	var grade := road_grade(cell, neighbor)
+	if not is_finite(grade):
+		return "invalid"
+	if grade <= 0.01:
+		return "flat"
+	if grade <= 0.10:
+		return "gentle"
+	if grade <= 0.25:
+		return "steep"
+	return "extreme"
+
 ## Water cells use the same cardinal bit order as roads: north=1, east=2, south=4, west=8.
 func water_connection_mask(cell: Vector2i) -> int:
 	if not contains(cell):
