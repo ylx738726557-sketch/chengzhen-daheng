@@ -80,6 +80,13 @@ func _initialize() -> void:
 	assert(hill_span[0] == Vector2i(2, 1))
 	assert(hill_span[2] == Vector2i(2, 3))
 	assert(tunnel_grid.tunnel_span(Vector2i(1, 2), 1).is_empty())
+	var horizontal_tunnel = CityGridScript.new(5, 5, 2.0)
+	for hill_x in range(1, 4):
+		assert(horizontal_tunnel.set_terrain(Vector2i(hill_x, 2), CityGridScript.Terrain.HILL, 2.0))
+	assert(horizontal_tunnel.set_zone(Vector2i(0, 2), 1))
+	assert(horizontal_tunnel.set_zone(Vector2i(4, 2), 1))
+	assert(horizontal_tunnel.tunnel_axis(Vector2i(2, 2), 1) == "east_west")
+	assert(horizontal_tunnel.tunnel_span(Vector2i(2, 2), 1).size() == 3)
 	var horizontal_span := bridge_grid.bridge_span(Vector2i(2, 2), 1)
 	assert(horizontal_span.size() == 3)
 	assert(horizontal_span[0] == Vector2i(1, 2))
