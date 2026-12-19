@@ -745,7 +745,7 @@ func _load_city() -> void:
 		built_tiles[key] = mode
 		var coords := key.split(",")
 		var restored_cell := Vector2i(int(coords[0]), int(coords[1]))
-		city_grid.set_zone(restored_cell, BuildMode.ROAD if mode == BuildMode.BRIDGE else mode)
+		city_grid.set_zone(restored_cell, BuildMode.ROAD if mode in [BuildMode.BRIDGE, BuildMode.TUNNEL] else mode)
 		var tile: Area3D = tile_nodes[key]
 		_apply_building(tile, mode)
 	for key in built_tiles.keys():
