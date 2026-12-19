@@ -237,8 +237,8 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return
-	var area := hit.collider
-	if not area is Area3D or not area.has_meta("grid"):
+	var area: Area3D = hit.collider as Area3D
+	if area == null or not area.has_meta("grid"): 
 		return
 	var grid: Vector2i = area.get_meta("grid")
 	var key := "%d,%d" % [grid.x, grid.y]
@@ -483,14 +483,14 @@ func _create_tunnel_visual(tile: Area3D, axis: String, entrance_start: bool, ent
 			continue
 		var pillar_size := Vector3(0.16, 0.90, 0.18)
 		var lintel_size := Vector3(1.20, 0.18, 0.18)
-		var portal_z := end_sign * (TILE_SIZE * 0.47)
+		var portal_z: float = end_sign * (TILE_SIZE * 0.47)
 		var left_position := Vector3(-0.54, 0.43, portal_z)
 		var right_position := Vector3(0.54, 0.43, portal_z)
 		var lintel_position := Vector3(0, 0.88, portal_z)
 		if axis == "east_west":
 			pillar_size = Vector3(0.18, 0.90, 0.16)
 			lintel_size = Vector3(0.18, 0.18, 1.20)
-			var portal_x := end_sign * (TILE_SIZE * 0.47)
+			var portal_x: float = end_sign * (TILE_SIZE * 0.47)
 			left_position = Vector3(portal_x, 0.43, -0.54)
 			right_position = Vector3(portal_x, 0.43, 0.54)
 			lintel_position = Vector3(portal_x, 0.88, 0)
@@ -631,7 +631,7 @@ func _refresh_terrain_visual(grid: Vector2i) -> void:
 	side_material.albedo_color = _terrain_color(grid).darkened(0.22)
 	side_material.roughness = 1.0
 	for i in range(CityGrid.CARDINALS.size()):
-		var neighbor := grid + CityGrid.CARDINALS[i]
+		var neighbor: Vector2i = grid + CityGrid.CARDINALS[i]
 		var neighbor_elevation := 0.0
 		if city_grid.contains(neighbor):
 			neighbor_elevation = float(city_grid.get_cell(neighbor).get("elevation", 0.0))
@@ -758,7 +758,7 @@ func _load_city() -> void:
 	built_tiles.clear()
 	city_grid = loaded_grid
 	for key in tile_nodes.keys():
-		var coords := key.split(",")
+		var coords: PackedStringArray = key.split(",")
 		var cell := Vector2i(int(coords[0]), int(coords[1]))
 		var tile: Area3D = tile_nodes[key]
 		tile.position = city_grid.world_position(cell)
@@ -773,14 +773,14 @@ func _load_city() -> void:
 		if mode < BuildMode.ROAD or (mode > BuildMode.PARK and mode not in [BuildMode.BRIDGE, BuildMode.TUNNEL]):
 			continue
 		built_tiles[key] = mode
-		var coords := key.split(",")
+		var coords: PackedStringArray = key.split(",")
 		var restored_cell := Vector2i(int(coords[0]), int(coords[1]))
 		city_grid.set_zone(restored_cell, BuildMode.ROAD if mode in [BuildMode.BRIDGE, BuildMode.TUNNEL] else mode)
 		var tile: Area3D = tile_nodes[key]
 		_apply_building(tile, mode)
 	for key in built_tiles.keys():
 		var restored_mode := int(built_tiles[key])
-		var coords := key.split(",")
+		var coords: PackedStringArray = key.split(",")
 		var restored_cell := Vector2i(int(coords[0]), int(coords[1]))
 		if restored_mode == BuildMode.ROAD or restored_mode == BuildMode.TUNNEL or restored_mode == BuildMode.BRIDGE:
 			_refresh_road_visuals_around(restored_cell)
