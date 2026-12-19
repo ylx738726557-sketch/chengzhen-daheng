@@ -416,6 +416,10 @@ func _load_city() -> void:
 		city_grid.set_zone(Vector2i(int(coords[0]), int(coords[1])), mode)
 		var tile: Area3D = tile_nodes[key]
 		_apply_building(tile, mode)
+	for key in built_tiles.keys():
+		if int(built_tiles[key]) == BuildMode.ROAD:
+			var coords := key.split(",")
+			_refresh_road_visuals_around(Vector2i(int(coords[0]), int(coords[1])))
 	_update_population()
 	_update_ui()
 	mode_label.text = "城市存档读取完成。"
