@@ -20,5 +20,7 @@ jobs:
           use-dotnet: false
       - name: Import and parse project
         run: godot --headless --editor --path . --quit
+      - name: Run city grid unit tests
+        run: godot --headless --path . --script tests/test_city_grid.gd
       - name: Run main scene startup check
         run: godot --headless --path . --quit-after 3
