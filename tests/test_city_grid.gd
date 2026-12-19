@@ -94,7 +94,12 @@ func _initialize() -> void:
 	assert(horizontal_tunnel.set_zone(Vector2i(4, 2), 1))
 	assert(horizontal_tunnel.tunnel_axis(Vector2i(2, 2), 1) == "east_west")
 	assert(horizontal_tunnel.tunnel_span(Vector2i(2, 2), 1).size() == 3)
-	var horizontal_span := bridge_grid.bridge_span(Vector2i(2, 2), 1)
+	var horizontal_bridge_grid = CityGridScript.new(5, 5, 2.0)
+	for water_x in range(1, 4):
+		assert(horizontal_bridge_grid.set_terrain(Vector2i(water_x, 2), CityGridScript.Terrain.WATER, -0.15))
+	assert(horizontal_bridge_grid.set_zone(Vector2i(0, 2), 1))
+	assert(horizontal_bridge_grid.set_zone(Vector2i(4, 2), 1))
+	var horizontal_span := horizontal_bridge_grid.bridge_span(Vector2i(2, 2), 1)
 	assert(horizontal_span.size() == 3)
 	assert(horizontal_span[0] == Vector2i(1, 2))
 	assert(horizontal_span[1] == Vector2i(2, 2))
