@@ -136,6 +136,56 @@ func bridge_axis(cell: Vector2i, road_mode: int) -> String:
 		return "east_west"
 	return "none"
 
+## A tunnel crosses a continuous elevated hill strip between two road banks.
+func tunnel_axis(cell: Vector2i, road_mode: int) -> String:
+	if not contains(cell):
+		return "none"
+	var data: Dictionary = cells[_index(cell)]
+	if int(data.get("terrain", Terrain.PLAIN)) != Terrain.HILL or float(data.get("elevation", 0.0)) <= 1.0:
+		return "none"
+	if _has_tunnel_road_bank(cell, Vector2i(0, -1), road_mode) and _has_tunnel_road_bank(cell, Vector2i(0, 1), road_mode):
+		return "north_south"
+	if _has_tunnel_road_bank(cell, Vector2i(-1, 0), road_mode) and _has_tunnel_road_bank(cell, Vector2i(1, 0), road_mode):
+		return "east_west"
+	return "none"
+
+func tunnel_span(cell: Vector2i, road_mode: int) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var axis := tunnel_axis(cell, road_mode)
+	if axis == "none":
+		return result
+	var direction := Vector2i(0, 1) if axis == "north_south" else Vector2i(1, 0)
+	var first := cell
+	while contains(first - direction) and _is_tunnel_hill(first - direction):
+		first -= direction
+	var last := cell
+	while contains(last + direction) and _is_tunnel_hill(last + direction):
+		last += direction
+	if not _has_tunnel_road_bank(first, -direction, road_mode) or not _has_tunnel_road_bank(last, direction, road_mode):
+		return result
+	var cursor := first
+	while true:
+		result.append(cursor)
+		if cursor == last:
+			break
+		cursor += direction
+	return result
+
+func _is_tunnel_hill(cell: Vector2i) -> bool:
+	if not contains(cell):
+		return false
+	var data: Dictionary = cells[_index(cell)]
+	return int(data.get("terrain", Terrain.PLAIN)) == Terrain.HILL and float(data.get("elevation", 0.0)) > 1.0
+
+func _has_tunnel_road_bank(cell: Vector2i, direction: Vector2i, road_mode: int) -> bool:
+	var cursor := cell + direction
+	while contains(cursor):
+		if _is_tunnel_hill(cursor):
+			cursor += direction
+			continue
+		return int(cells[_index(cursor)].get("zone", -1)) == road_mode
+	return false
+
 ## Returns every water cell in the continuous span between two road banks.
 ## The selected cell must belong to a valid crossing; otherwise the result is empty.
 func bridge_span(cell: Vector2i, road_mode: int) -> Array[Vector2i]:
