@@ -406,8 +406,10 @@ func _terrain_color(grid: Vector2i) -> Color:
 
 func _refresh_terrain_visuals_around(grid: Vector2i) -> void:
 	_refresh_terrain_visual(grid)
+	_refresh_water_visual(grid)
 	for offset in CityGrid.CARDINALS:
 		_refresh_terrain_visual(grid + offset)
+		_refresh_water_visual(grid + offset)
 
 func _refresh_terrain_visual(grid: Vector2i) -> void:
 	if not city_grid.contains(grid):
@@ -418,7 +420,7 @@ func _refresh_terrain_visual(grid: Vector2i) -> void:
 	var tile: Area3D = tile_nodes[key]
 	tile.position = city_grid.world_position(grid)
 	for child in tile.get_children():
-		if child is MeshInstance3D and child.name.begins_with("TerrainSide_"):
+		if child is MeshInstance3D and (child.name.begins_with("TerrainSide_") or child.name.begins_with("WaterVisual_")):
 			child.queue_free()
 		elif child is MeshInstance3D and not child.name.begins_with("RoadVisual"):
 			var material := StandardMaterial3D.new()
@@ -460,6 +462,46 @@ func _refresh_terrain_visual(grid: Vector2i) -> void:
 		side.position = Vector3(side_x, -drop * 0.5, side_z)
 		side.material_override = side_material
 		tile.add_child(side)
+
+func _refresh_water_visual(grid: Vector2i) -> void:
+	if not city_grid.contains(grid):
+		return
+	var key := "%d,%d" % [grid.x, grid.y]
+	if not tile_nodes.has(key):
+		return
+	var tile: Area3D = tile_nodes[key]
+	for child in tile.get_children():
+		if child is MeshInstance3D and child.name.begins_with("WaterVisual_"):
+			child.queue_free()
+	if int(city_grid.get_cell(grid).get("terrain", CityGrid.Terrain.PLAIN)) != CityGrid.Terrain.WATER:
+		return
+	var mask := city_grid.water_connection_mask(grid)
+	var water_material := StandardMaterial3D.new()
+	water_material.albedo_color = Color(0.08, 0.42, 0.72)
+	water_material.roughness = 0.28
+	water_material.metallic = 0.08
+	_add_water_piece(tile, "WaterVisual_Center", Vector3(TILE_SIZE * 0.72, 0.035, TILE_SIZE * 0.72), Vector3(0, 0.055, 0), water_material)
+	for i in range(CityGrid.CARDINALS.size()):
+		if (mask & (1 << i)) == 0:
+			continue
+		var direction: Vector2i = CityGrid.CARDINALS[i]
+		var piece_size := Vector3(TILE_SIZE * 0.72, 0.035, TILE_SIZE * 0.72)
+		var piece_position := Vector3(direction.x * TILE_SIZE * 0.34, 0.055, direction.y * TILE_SIZE * 0.34)
+		if direction.x != 0:
+			piece_size.x = TILE_SIZE * 0.5
+		else:
+			piece_size.z = TILE_SIZE * 0.5
+		_add_water_piece(tile, "WaterVisual_Arm_%d" % i, piece_size, piece_position, water_material)
+
+func _add_water_piece(parent: Area3D, piece_name: String, piece_size: Vector3, piece_position: Vector3, material: Material) -> void:
+	var piece := MeshInstance3D.new()
+	piece.name = piece_name
+	var mesh := BoxMesh.new()
+	mesh.size = piece_size
+	piece.mesh = mesh
+	piece.position = piece_position
+	piece.material_override = material
+	parent.add_child(piece)
 
 func _update_population() -> void:
 	population = 0
@@ -517,7 +559,8 @@ func _load_city() -> void:
 		var cell := Vector2i(int(coords[0]), int(coords[1]))
 		var tile: Area3D = tile_nodes[key]
 		tile.position = city_grid.world_position(cell)
-	_refresh_terrain_visual(cell)
+		_refresh_terrain_visual(cell)
+		_refresh_water_visual(cell)
 	money = max(0, int(parsed.get("money", STARTING_MONEY)))
 	happiness = clampi(int(parsed.get("happiness", 70)), 0, 100)
 	var saved_tiles: Dictionary = parsed.get("built_tiles", {})
