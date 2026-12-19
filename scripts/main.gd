@@ -271,31 +271,33 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 			mode_label.text = "这里没有可拆除的设施。"
 			return
 		var old_mode := int(built_tiles[key])
-		var refund := int(MODE_COSTS.get(old_mode, 0) * 0.35)
+		var removal_cells: Array[Vector2i] = [grid]
+		# Resolve the full structure before clearing its road-zone data.
+		if old_mode == BuildMode.BRIDGE:
+			var bridge_span := city_grid.bridge_span(grid, BuildMode.ROAD)
+			if not bridge_span.is_empty():
+				removal_cells = bridge_span
+		elif old_mode == BuildMode.TUNNEL:
+			var tunnel_span := city_grid.tunnel_span(grid, BuildMode.ROAD)
+			if not tunnel_span.is_empty():
+				removal_cells = tunnel_span
+		var refund := 0
+		for removal_cell in removal_cells:
+			var removal_key := "%d,%d" % [removal_cell.x, removal_cell.y]
+			var removed_mode := int(built_tiles.get(removal_key, -1))
+			if removed_mode < 0:
+				continue
+			refund += int(MODE_COSTS.get(removed_mode, 0) * 0.35)
+			built_tiles.erase(removal_key)
+			city_grid.set_zone(removal_cell, -1)
+			_reset_tile_visual(tile_nodes[removal_key], removal_cell)
+			_refresh_terrain_visuals_around(removal_cell)
+			_refresh_water_visual(removal_cell)
+			_refresh_road_visuals_around(removal_cell)
 		money += refund
-		built_tiles.erase(key)
-		city_grid.set_zone(grid, -1)
-		var base_mesh: MeshInstance3D = null
-		for child in area.get_children():
-			if child is MeshInstance3D:
-				if base_mesh == null:
-					base_mesh = child
-				else:
-					child.queue_free()
-		if base_mesh == null:
-			base_mesh = MeshInstance3D.new()
-			var base_box := BoxMesh.new()
-			base_box.size = Vector3(TILE_SIZE - 0.06, 0.08, TILE_SIZE - 0.06)
-			base_mesh.mesh = base_box
-			area.add_child(base_mesh)
-		var base_mat := StandardMaterial3D.new()
-		base_mat.albedo_color = _terrain_color(grid)
-		base_mesh.material_override = base_mat
-		_refresh_water_visual(grid)
-		_refresh_road_visuals_around(grid)
 		_update_population()
 		_update_ui()
-		mode_label.text = "拆除完成，返还 $%d。" % refund
+		mode_label.text = "拆除完成，共拆除 %d 格，返还 $%d。" % [removal_cells.size(), refund]
 		return
 	if build_mode == BuildMode.BRIDGE:
 		_place_bridge(area, grid, key)
