@@ -147,7 +147,7 @@ func _create_ui() -> void:
 
 	var tools_panel := PanelContainer.new()
 	tools_panel.anchor_left = 0.02
-	tools_panel.anchor_top = 0.84
+	tools_panel.anchor_top = 0.79
 	tools_panel.anchor_right = 0.98
 	tools_panel.anchor_bottom = 0.98
 	layer.add_child(tools_panel)
@@ -233,19 +233,22 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 		var refund := int(MODE_COSTS.get(old_mode, 0) * 0.35)
 		money += refund
 		built_tiles.erase(key)
+		var base_mesh: MeshInstance3D = null
 		for child in area.get_children():
 			if child is MeshInstance3D:
-				child.queue_free()
-			elif child is CollisionShape3D:
-				continue
-		var base_mesh := MeshInstance3D.new()
-		var base_box := BoxMesh.new()
-		base_box.size = Vector3(TILE_SIZE - 0.06, 0.08, TILE_SIZE - 0.06)
-		base_mesh.mesh = base_box
+				if base_mesh == null:
+					base_mesh = child
+				else:
+					child.queue_free()
+		if base_mesh == null:
+			base_mesh = MeshInstance3D.new()
+			var base_box := BoxMesh.new()
+			base_box.size = Vector3(TILE_SIZE - 0.06, 0.08, TILE_SIZE - 0.06)
+			base_mesh.mesh = base_box
+			area.add_child(base_mesh)
 		var base_mat := StandardMaterial3D.new()
 		base_mat.albedo_color = Color(0.40, 0.55, 0.34) if (grid.x + grid.y) % 2 == 0 else Color(0.37, 0.51, 0.32)
 		base_mesh.material_override = base_mat
-		area.add_child(base_mesh)
 		_update_population()
 		_update_ui()
 		mode_label.text = "拆除完成，返还 $%d。" % refund
@@ -273,7 +276,19 @@ func _apply_building(tile: Area3D, mode: BuildMode) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = MODE_COLORS[mode]
 	mat.roughness = 0.92
-	var mesh_instance := tile.get_child(0) as MeshInstance3D
+	var mesh_instance: MeshInstance3D = null
+	for child in tile.get_children():
+		if child is MeshInstance3D:
+			if mesh_instance == null:
+				mesh_instance = child
+			else:
+				child.queue_free()
+	if mesh_instance == null:
+		mesh_instance = MeshInstance3D.new()
+		var base_box := BoxMesh.new()
+		base_box.size = Vector3(TILE_SIZE - 0.06, 0.08, TILE_SIZE - 0.06)
+		mesh_instance.mesh = base_box
+		tile.add_child(mesh_instance)
 	mesh_instance.material_override = mat
 	if mode == BuildMode.ROAD:
 		return
