@@ -4,7 +4,7 @@ const MAP_SIZE := 20
 const TILE_SIZE := 2.0
 const STARTING_MONEY := 50000
 
-enum BuildMode { SELECT, ROAD, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, PARK, DEMOLISH }
+enum BuildMode { SELECT, ROAD, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, PARK, DEMOLISH, RAISE_TERRAIN, LOWER_TERRAIN, WATER, LAND }
 
 var build_mode: BuildMode = BuildMode.ROAD
 var money := STARTING_MONEY
@@ -33,7 +33,11 @@ const MODE_NAMES := {
 	BuildMode.COMMERCIAL: "商业区",
 	BuildMode.INDUSTRIAL: "工业区",
 	BuildMode.PARK: "公园",
-	BuildMode.DEMOLISH: "拆除"
+	BuildMode.DEMOLISH: "拆除",
+	BuildMode.RAISE_TERRAIN: "抬高地形",
+	BuildMode.LOWER_TERRAIN: "降低地形",
+	BuildMode.WATER: "水域",
+	BuildMode.LAND: "陆地"
 }
 const MODE_COSTS := {
 	BuildMode.ROAD: 100,
@@ -169,6 +173,13 @@ func _create_ui() -> void:
 	_add_tool_button(row, "工业 $600", BuildMode.INDUSTRIAL)
 	_add_tool_button(row, "公园 $300", BuildMode.PARK)
 	_add_tool_button(row, "拆除", BuildMode.DEMOLISH)
+	var terrain_row := HBoxContainer.new()
+	terrain_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	tools.add_child(terrain_row)
+	_add_tool_button(terrain_row, "抬高", BuildMode.RAISE_TERRAIN)
+	_add_tool_button(terrain_row, "降低", BuildMode.LOWER_TERRAIN)
+	_add_tool_button(terrain_row, "水域", BuildMode.WATER)
+	_add_tool_button(terrain_row, "陆地", BuildMode.LAND)
 	var management_row := HBoxContainer.new()
 	management_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	tools.add_child(management_row)
@@ -224,6 +235,27 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 		return
 	var grid: Vector2i = area.get_meta("grid")
 	var key := "%d,%d" % [grid.x, grid.y]
+	if build_mode >= BuildMode.RAISE_TERRAIN:
+		if built_tiles.has(key):
+			mode_label.text = "请先拆除该地块上的建筑或道路，再编辑地形。"
+			return
+		var cell_data := city_grid.get_cell(grid)
+		var elevation := float(cell_data.get("elevation", 0.0))
+		match build_mode:
+			BuildMode.RAISE_TERRAIN:
+				elevation = minf(12.0, elevation + 0.5)
+				city_grid.set_terrain(grid, CityGrid.Terrain.HILL, elevation)
+			BuildMode.LOWER_TERRAIN:
+				elevation = maxf(-2.0, elevation - 0.5)
+				city_grid.set_terrain(grid, CityGrid.Terrain.PLAIN if elevation <= 0.0 else CityGrid.Terrain.HILL, elevation)
+			BuildMode.WATER:
+				city_grid.set_terrain(grid, CityGrid.Terrain.WATER, -0.15)
+			BuildMode.LAND:
+				city_grid.set_terrain(grid, CityGrid.Terrain.PLAIN, maxf(0.0, elevation))
+		area.position = city_grid.world_position(grid)
+		_refresh_terrain_visual(grid)
+		mode_label.text = "%s完成，当前高度 %.1f。" % [MODE_NAMES[build_mode], city_grid.get_cell(grid).get("elevation", 0.0)]
+		return
 	if build_mode == BuildMode.SELECT:
 		mode_label.text = "地块 %d,%d：%s" % [grid.x + 1, grid.y + 1, str(built_tiles.get(key, "空地"))]
 		return
@@ -250,12 +282,15 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 			base_mesh.mesh = base_box
 			area.add_child(base_mesh)
 		var base_mat := StandardMaterial3D.new()
-		base_mat.albedo_color = Color(0.40, 0.55, 0.34) if (grid.x + grid.y) % 2 == 0 else Color(0.37, 0.51, 0.32)
+		base_mat.albedo_color = _terrain_color(grid)
 		base_mesh.material_override = base_mat
 		_refresh_road_visuals_around(grid)
 		_update_population()
 		_update_ui()
 		mode_label.text = "拆除完成，返还 $%d。" % refund
+		return
+	if int(city_grid.get_cell(grid).get("terrain", CityGrid.Terrain.PLAIN)) == CityGrid.Terrain.WATER:
+		mode_label.text = "该地块是水域，当前版本暂不支持在水上建设。"
 		return
 	if built_tiles.has(key):
 		mode_label.text = "该地块已经建设，请选择空地。"
@@ -358,6 +393,31 @@ func _add_road_piece(parent: Area3D, piece_name: String, piece_size: Vector3, pi
 	piece.material_override = material
 	parent.add_child(piece)
 
+func _terrain_color(grid: Vector2i) -> Color:
+	var data := city_grid.get_cell(grid)
+	match int(data.get("terrain", CityGrid.Terrain.PLAIN)):
+		CityGrid.Terrain.WATER:
+			return Color(0.12, 0.38, 0.62)
+		CityGrid.Terrain.HILL:
+			return Color(0.48, 0.43, 0.30)
+		CityGrid.Terrain.COAST:
+			return Color(0.68, 0.62, 0.43)
+	return Color(0.40, 0.55, 0.34) if (grid.x + grid.y) % 2 == 0 else Color(0.37, 0.51, 0.32)
+
+func _refresh_terrain_visual(grid: Vector2i) -> void:
+	var key := "%d,%d" % [grid.x, grid.y]
+	if not tile_nodes.has(key):
+		return
+	var tile: Area3D = tile_nodes[key]
+	tile.position = city_grid.world_position(grid)
+	for child in tile.get_children():
+		if child is MeshInstance3D and not child.name.begins_with("RoadVisual"):
+			var material := StandardMaterial3D.new()
+			material.albedo_color = _terrain_color(grid)
+			material.roughness = 1.0
+			child.material_override = material
+			break
+
 func _update_population() -> void:
 	population = 0
 	for value in built_tiles.values():
@@ -366,10 +426,11 @@ func _update_population() -> void:
 
 func _save_city() -> void:
 	var save_data := {
-		"version": 2,
+		"version": 3,
 		"money": money,
 		"happiness": happiness,
-		"built_tiles": built_tiles
+		"built_tiles": built_tiles,
+		"city_grid": city_grid.to_dictionary()
 	}
 	var file := FileAccess.open("user://city_save.json", FileAccess.WRITE)
 	if file == null:
@@ -389,7 +450,7 @@ func _load_city() -> void:
 		return
 	var parsed = JSON.parse_string(file.get_as_text())
 	file.close()
-	if typeof(parsed) != TYPE_DICTIONARY or int(parsed.get("version", 0)) not in [1, 2]:
+	if typeof(parsed) != TYPE_DICTIONARY or int(parsed.get("version", 0)) not in [1, 2, 3]:
 		mode_label.text = "存档格式不正确或版本不兼容。"
 		return
 	if typeof(parsed.get("built_tiles", {})) != TYPE_DICTIONARY:
@@ -402,6 +463,16 @@ func _load_city() -> void:
 		_reset_tile_visual(tile, Vector2i(int(key.split(",")[0]), int(key.split(",")[1])))
 	built_tiles.clear()
 	city_grid = CityGrid.new(MAP_SIZE, MAP_SIZE, TILE_SIZE)
+	if int(parsed.get("version", 0)) >= 3 and typeof(parsed.get("city_grid", {})) == TYPE_DICTIONARY:
+		if not city_grid.load_dictionary(parsed.get("city_grid", {})):
+			mode_label.text = "存档地形数据损坏，未覆盖当前城市。"
+			return
+	for key in tile_nodes.keys():
+		var coords := key.split(",")
+		var cell := Vector2i(int(coords[0]), int(coords[1]))
+		var tile: Area3D = tile_nodes[key]
+		tile.position = city_grid.world_position(cell)
+		_refresh_terrain_visual(cell)
 	money = max(0, int(parsed.get("money", STARTING_MONEY)))
 	happiness = clampi(int(parsed.get("happiness", 70)), 0, 100)
 	var saved_tiles: Dictionary = parsed.get("built_tiles", {})
