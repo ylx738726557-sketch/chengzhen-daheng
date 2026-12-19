@@ -10,12 +10,12 @@ on:
 # Keep only the newest validation run for main; rapid commits should not
 # leave a long queue of obsolete runs behind.
 concurrency:
-  group: godot-validation-${{ github.workflow }}-${{ github.ref }}
+  group: godot-validation-recovery-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - name: Checkout repository
