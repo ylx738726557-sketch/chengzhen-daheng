@@ -153,7 +153,7 @@ func _create_ui() -> void:
 
 	var tools_panel := PanelContainer.new()
 	tools_panel.anchor_left = 0.02
-	tools_panel.anchor_top = 0.79
+	tools_panel.anchor_top = 0.57
 	tools_panel.anchor_right = 0.98
 	tools_panel.anchor_bottom = 0.98
 	layer.add_child(tools_panel)
@@ -198,7 +198,7 @@ func _add_tool_button(parent: HBoxContainer, caption: String, mode: BuildMode) -
 	var button := Button.new()
 	button.text = caption
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size = Vector2(0, 48)
+	button.custom_minimum_size = Vector2(0, 36)
 	button.pressed.connect(func(): _set_mode(mode))
 	parent.add_child(button)
 
