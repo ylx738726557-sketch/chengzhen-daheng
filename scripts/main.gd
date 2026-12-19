@@ -457,16 +457,18 @@ func _load_city() -> void:
 		mode_label.text = "存档地块数据损坏，未覆盖当前城市。"
 		return
 
-	# 先清理旧城市的建筑模型，避免重复读档时模型叠加。
+	var loaded_grid := CityGrid.new(MAP_SIZE, MAP_SIZE, TILE_SIZE)
+	if int(parsed.get("version", 0)) >= 3:
+		if typeof(parsed.get("city_grid", {})) != TYPE_DICTIONARY or not loaded_grid.load_dictionary(parsed.get("city_grid", {})):
+			mode_label.text = "存档地形数据损坏，未覆盖当前城市。"
+			return
+
+	# 完成数据校验后再清理旧城市，避免损坏存档破坏当前进度。
 	for key in tile_nodes.keys():
 		var tile: Area3D = tile_nodes[key]
 		_reset_tile_visual(tile, Vector2i(int(key.split(",")[0]), int(key.split(",")[1])))
 	built_tiles.clear()
-	city_grid = CityGrid.new(MAP_SIZE, MAP_SIZE, TILE_SIZE)
-	if int(parsed.get("version", 0)) >= 3 and typeof(parsed.get("city_grid", {})) == TYPE_DICTIONARY:
-		if not city_grid.load_dictionary(parsed.get("city_grid", {})):
-			mode_label.text = "存档地形数据损坏，未覆盖当前城市。"
-			return
+	city_grid = loaded_grid
 	for key in tile_nodes.keys():
 		var coords := key.split(",")
 		var cell := Vector2i(int(coords[0]), int(coords[1]))
