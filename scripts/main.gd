@@ -376,12 +376,21 @@ func _refresh_road_visual(grid: Vector2i) -> void:
 			continue
 		var direction: Vector2i = CityGrid.CARDINALS[i]
 		var piece_size := Vector3(TILE_SIZE * 0.56, 0.055, TILE_SIZE * 0.56)
-		var piece_position := Vector3(direction.x * TILE_SIZE * 0.36, 0.065, direction.y * TILE_SIZE * 0.36)
+		var neighbor := grid + direction
+		var current_height := float(city_grid.get_cell(grid).get("elevation", 0.0))
+		var neighbor_height := float(city_grid.get_cell(neighbor).get("elevation", current_height))
+		var rise := neighbor_height - current_height
+		var slope_angle := atan(rise / TILE_SIZE)
+		var piece_position := Vector3(direction.x * TILE_SIZE * 0.36, 0.065 + rise * 0.18, direction.y * TILE_SIZE * 0.36)
 		if direction.x != 0:
 			piece_size.x = TILE_SIZE * 0.5
 		else:
 			piece_size.z = TILE_SIZE * 0.5
-		_add_road_piece(tile, "RoadVisual_Arm_%d" % i, piece_size, piece_position, asphalt)
+		var arm_name := "RoadVisual_Arm_%d" % i
+		_add_road_piece(tile, arm_name, piece_size, piece_position, asphalt)
+		var arm: MeshInstance3D = tile.get_node(arm_name)
+		arm.rotation.z = slope_angle * direction.x
+		arm.rotation.x = -slope_angle * direction.y
 
 func _add_road_piece(parent: Area3D, piece_name: String, piece_size: Vector3, piece_position: Vector3, material: Material) -> void:
 	var piece := MeshInstance3D.new()
