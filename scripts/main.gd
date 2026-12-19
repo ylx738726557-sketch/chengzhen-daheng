@@ -253,7 +253,7 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 			BuildMode.LAND:
 				city_grid.set_terrain(grid, CityGrid.Terrain.PLAIN, maxf(0.0, elevation))
 		area.position = city_grid.world_position(grid)
-		_refresh_terrain_visual(grid)
+		_refresh_terrain_visuals_around(grid)
 		mode_label.text = "%s完成，当前高度 %.1f。" % [MODE_NAMES[build_mode], city_grid.get_cell(grid).get("elevation", 0.0)]
 		return
 	if build_mode == BuildMode.SELECT:
@@ -404,19 +404,62 @@ func _terrain_color(grid: Vector2i) -> Color:
 			return Color(0.68, 0.62, 0.43)
 	return Color(0.40, 0.55, 0.34) if (grid.x + grid.y) % 2 == 0 else Color(0.37, 0.51, 0.32)
 
+func _refresh_terrain_visuals_around(grid: Vector2i) -> void:
+	_refresh_terrain_visual(grid)
+	for offset in CityGrid.CARDINALS:
+		_refresh_terrain_visual(grid + offset)
+
 func _refresh_terrain_visual(grid: Vector2i) -> void:
+	if not city_grid.contains(grid):
+		return
 	var key := "%d,%d" % [grid.x, grid.y]
 	if not tile_nodes.has(key):
 		return
 	var tile: Area3D = tile_nodes[key]
 	tile.position = city_grid.world_position(grid)
 	for child in tile.get_children():
-		if child is MeshInstance3D and not child.name.begins_with("RoadVisual"):
+		if child is MeshInstance3D and child.name.begins_with("TerrainSide_"):
+			child.queue_free()
+		elif child is MeshInstance3D and not child.name.begins_with("RoadVisual"):
 			var material := StandardMaterial3D.new()
 			material.albedo_color = _terrain_color(grid)
 			material.roughness = 1.0
 			child.material_override = material
-			break
+	var current_elevation := float(city_grid.get_cell(grid).get("elevation", 0.0))
+	var side_material := StandardMaterial3D.new()
+	side_material.albedo_color = _terrain_color(grid).darkened(0.22)
+	side_material.roughness = 1.0
+	for i in range(CityGrid.CARDINALS.size()):
+		var neighbor := grid + CityGrid.CARDINALS[i]
+		var neighbor_elevation := 0.0
+		if city_grid.contains(neighbor):
+			neighbor_elevation = float(city_grid.get_cell(neighbor).get("elevation", 0.0))
+		var drop := current_elevation - neighbor_elevation
+		if drop <= 0.05:
+			continue
+		var side := MeshInstance3D.new()
+		side.name = "TerrainSide_%d" % i
+		var side_mesh := BoxMesh.new()
+		if i % 2 == 0:
+			side_mesh.size = Vector3(TILE_SIZE - 0.06, drop, 0.08)
+		else:
+			side_mesh.size = Vector3(0.08, drop, TILE_SIZE - 0.06)
+		side.mesh = side_mesh
+		var edge := TILE_SIZE * 0.5 - 0.04
+		var side_x := 0.0
+		var side_z := 0.0
+		match i:
+			0:
+				side_z = -edge
+			1:
+				side_x = edge
+			2:
+				side_z = edge
+			3:
+				side_x = -edge
+		side.position = Vector3(side_x, -drop * 0.5, side_z)
+		side.material_override = side_material
+		tile.add_child(side)
 
 func _update_population() -> void:
 	population = 0
@@ -474,7 +517,7 @@ func _load_city() -> void:
 		var cell := Vector2i(int(coords[0]), int(coords[1]))
 		var tile: Area3D = tile_nodes[key]
 		tile.position = city_grid.world_position(cell)
-		_refresh_terrain_visual(cell)
+	_refresh_terrain_visual(cell)
 	money = max(0, int(parsed.get("money", STARTING_MONEY)))
 	happiness = clampi(int(parsed.get("happiness", 70)), 0, 100)
 	var saved_tiles: Dictionary = parsed.get("built_tiles", {})
