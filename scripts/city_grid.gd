@@ -215,7 +215,7 @@ func bridge_span(cell: Vector2i, road_mode: int) -> Array[Vector2i]:
 func bridge_deck_center_height(cell: Vector2i, road_mode: int) -> float:
 	var span := bridge_span(cell, road_mode)
 	if span.is_empty():
-		return NAN
+		return INF
 	var axis := bridge_axis(cell, road_mode)
 	var direction := Vector2i(0, 1) if axis == "north_south" else Vector2i(1, 0)
 	var start_bank := span[0] - direction
