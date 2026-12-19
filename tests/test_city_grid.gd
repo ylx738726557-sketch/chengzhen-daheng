@@ -54,6 +54,10 @@ func _initialize() -> void:
 	assert(full_span[0] == Vector2i(2, 1))
 	assert(full_span[1] == Vector2i(2, 2))
 	assert(full_span[2] == Vector2i(2, 3))
+	assert(is_equal_approx(bridge_grid.bridge_deck_center_height(Vector2i(2, 2), 1), 0.0125))
+	assert(bridge_grid.set_elevation(Vector2i(2, 0), 2.0))
+	assert(bridge_grid.set_elevation(Vector2i(2, 4), 4.0))
+	assert(is_equal_approx(bridge_grid.bridge_deck_center_height(Vector2i(2, 2), 1), 3.0125))
 	assert(bridge_grid.bridge_span(Vector2i(2, 0), 1).is_empty())
 	for bridge_y in range(1, 4):
 		assert(bridge_grid.set_zone(Vector2i(2, bridge_y), 1))
