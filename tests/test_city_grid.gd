@@ -49,6 +49,12 @@ func _initialize() -> void:
 	assert(bridge_grid.bridge_axis(Vector2i(2, 1), 1) == "north_south")
 	assert(bridge_grid.bridge_axis(Vector2i(2, 2), 1) == "north_south")
 	assert(bridge_grid.bridge_axis(Vector2i(2, 3), 1) == "north_south")
+	var full_span := bridge_grid.bridge_span(Vector2i(2, 2), 1)
+	assert(full_span.size() == 3)
+	assert(full_span[0] == Vector2i(2, 1))
+	assert(full_span[1] == Vector2i(2, 2))
+	assert(full_span[2] == Vector2i(2, 3))
+	assert(bridge_grid.bridge_span(Vector2i(2, 0), 1).is_empty())
 	for bridge_y in range(1, 4):
 		assert(bridge_grid.set_zone(Vector2i(2, bridge_y), 1))
 	assert(bridge_grid.road_connection_mask(Vector2i(2, 0), 1) == 4)
