@@ -79,6 +79,32 @@ func road_connection_mask(cell: Vector2i, road_mode: int) -> int:
 			mask |= 1 << i
 	return mask
 
+func road_degree(cell: Vector2i, road_mode: int) -> int:
+	return _bit_count(road_connection_mask(cell, road_mode))
+
+func road_shape(cell: Vector2i, road_mode: int) -> String:
+	var mask := road_connection_mask(cell, road_mode)
+	var degree := _bit_count(mask)
+	if degree == 0:
+		return "isolated"
+	if degree == 1:
+		return "end"
+	if degree == 2:
+		if mask == 5 or mask == 10:
+			return "straight"
+		return "corner"
+	if degree == 3:
+		return "t_junction"
+	return "cross"
+
+func _bit_count(value: int) -> int:
+	var remaining := value
+	var count := 0
+	while remaining != 0:
+		count += remaining & 1
+		remaining = remaining >> 1
+	return count
+
 func set_zone(cell: Vector2i, zone: int) -> bool:
 	if not contains(cell):
 		return false
