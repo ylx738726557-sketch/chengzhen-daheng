@@ -4,7 +4,7 @@ const MAP_SIZE := 20
 const TILE_SIZE := 2.0
 const STARTING_MONEY := 50000
 
-enum BuildMode { SELECT, ROAD, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, PARK, BRIDGE, DEMOLISH, RAISE_TERRAIN, LOWER_TERRAIN, WATER, LAND }
+enum BuildMode { SELECT, ROAD, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, PARK, BRIDGE, DEMOLISH, RAISE_TERRAIN, LOWER_TERRAIN, WATER, LAND, TUNNEL }
 
 var build_mode: BuildMode = BuildMode.ROAD
 var money := STARTING_MONEY
@@ -34,6 +34,7 @@ const MODE_NAMES := {
 	BuildMode.INDUSTRIAL: "工业区",
 	BuildMode.PARK: "公园",
 	BuildMode.BRIDGE: "桥梁",
+	BuildMode.TUNNEL: "隧道",
 	BuildMode.DEMOLISH: "拆除",
 	BuildMode.RAISE_TERRAIN: "抬高地形",
 	BuildMode.LOWER_TERRAIN: "降低地形",
@@ -47,6 +48,7 @@ const MODE_COSTS := {
 	BuildMode.INDUSTRIAL: 600,
 	BuildMode.PARK: 300,
 	BuildMode.BRIDGE: 1500,
+	BuildMode.TUNNEL: 2500,
 	BuildMode.DEMOLISH: 0
 }
 const MODE_COLORS := {
@@ -184,6 +186,7 @@ func _create_ui() -> void:
 	_add_tool_button(terrain_row, "水域", BuildMode.WATER)
 	_add_tool_button(terrain_row, "陆地", BuildMode.LAND)
 	_add_tool_button(terrain_row, "桥梁 $1500", BuildMode.BRIDGE)
+	_add_tool_button(terrain_row, "隧道 $2500", BuildMode.TUNNEL)
 	var management_row := HBoxContainer.new()
 	management_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	tools.add_child(management_row)
@@ -239,7 +242,7 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 		return
 	var grid: Vector2i = area.get_meta("grid")
 	var key := "%d,%d" % [grid.x, grid.y]
-	if build_mode >= BuildMode.RAISE_TERRAIN:
+	if build_mode in [BuildMode.RAISE_TERRAIN, BuildMode.LOWER_TERRAIN, BuildMode.WATER, BuildMode.LAND]:
 		if built_tiles.has(key):
 			mode_label.text = "请先拆除该地块上的建筑或道路，再编辑地形。"
 			return
@@ -297,6 +300,9 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 	if build_mode == BuildMode.BRIDGE:
 		_place_bridge(area, grid, key)
 		return
+	if build_mode == BuildMode.TUNNEL:
+		_place_tunnel(area, grid)
+		return
 	if int(city_grid.get_cell(grid).get("terrain", CityGrid.Terrain.PLAIN)) == CityGrid.Terrain.WATER:
 		mode_label.text = "该地块是水域，当前版本暂不支持在水上建设。"
 		return
@@ -347,6 +353,10 @@ func _apply_building(tile: Area3D, mode: BuildMode) -> void:
 		mesh_instance.material_override = base_mat
 		_create_bridge_visual(tile, city_grid.bridge_axis(grid, BuildMode.ROAD), city_grid.bridge_deck_center_height(grid, BuildMode.ROAD) - city_grid.world_position(grid).y)
 		return
+	if mode == BuildMode.TUNNEL:
+		base_mat.albedo_color = _terrain_color(grid)
+		mesh_instance.material_override = base_mat
+		return
 	var zone_mat := StandardMaterial3D.new()
 	zone_mat.albedo_color = MODE_COLORS[mode]
 	zone_mat.roughness = 0.92
@@ -391,6 +401,75 @@ func _place_bridge(tile: Area3D, grid: Vector2i, key: String) -> void:
 		_refresh_road_visuals_around(bridge_cell)
 	_update_ui()
 	mode_label.text = "整段桥梁建成！共 %d 格，方向：%s，总支出 $%d。" % [span.size(), city_grid.bridge_axis(grid, BuildMode.ROAD), total_cost]
+
+func _place_tunnel(tile: Area3D, grid: Vector2i) -> void:
+	if int(city_grid.get_cell(grid).get("terrain", CityGrid.Terrain.PLAIN)) != CityGrid.Terrain.HILL:
+		mode_label.text = "隧道必须穿过山地地块。"
+		return
+	var span := city_grid.tunnel_span(grid, BuildMode.ROAD)
+	if span.is_empty():
+		mode_label.text = "未找到两端接入道路的连续山体路线，请先修建山体两侧道路。"
+		return
+	var total_cost := span.size() * int(MODE_COSTS[BuildMode.TUNNEL])
+	for tunnel_cell in span:
+		var tunnel_key := "%d,%d" % [tunnel_cell.x, tunnel_cell.y]
+		if built_tiles.has(tunnel_key):
+			mode_label.text = "隧道路线上已有设施，无法施工。"
+			return
+	if money < total_cost:
+		mode_label.text = "资金不足！整段隧道需要 $%d，当前资金 $%d；未进行施工。" % [total_cost, money]
+		return
+	money -= total_cost
+	var axis := city_grid.tunnel_axis(grid, BuildMode.ROAD)
+	for i in range(span.size()):
+		var tunnel_cell: Vector2i = span[i]
+		var tunnel_key := "%d,%d" % [tunnel_cell.x, tunnel_cell.y]
+		var tunnel_tile: Area3D = tile_nodes[tunnel_key]
+		built_tiles[tunnel_key] = BuildMode.TUNNEL
+		city_grid.set_zone(tunnel_cell, BuildMode.ROAD)
+		_apply_building(tunnel_tile, BuildMode.TUNNEL)
+		_create_tunnel_visual(tunnel_tile, axis, i == 0, i == span.size() - 1)
+	for tunnel_cell in span:
+		_refresh_road_visuals_around(tunnel_cell)
+	_update_ui()
+	mode_label.text = "整段隧道建成！共 %d 格，方向：%s，总支出 $%d。" % [span.size(), axis, total_cost]
+
+func _create_tunnel_visual(tile: Area3D, axis: String, entrance_start: bool, entrance_end: bool) -> void:
+	for child in tile.get_children():
+		if child is MeshInstance3D and child.name.begins_with("TunnelVisual_"):
+			child.queue_free()
+	if axis == "none":
+		return
+	var concrete := StandardMaterial3D.new()
+	concrete.albedo_color = Color(0.40, 0.42, 0.44)
+	concrete.roughness = 0.95
+	var darkness := StandardMaterial3D.new()
+	darkness.albedo_color = Color(0.035, 0.04, 0.05)
+	darkness.roughness = 1.0
+	var road_size := Vector3(0.90, 0.055, TILE_SIZE + 0.04)
+	if axis == "east_west":
+		road_size = Vector3(TILE_SIZE + 0.04, 0.055, 0.90)
+	_add_road_piece(tile, "TunnelVisual_Road", road_size, Vector3(0, 0.075, 0), darkness)
+	for end_sign in [-1.0, 1.0]:
+		var is_entrance := entrance_start if end_sign < 0.0 else entrance_end
+		if not is_entrance:
+			continue
+		var pillar_size := Vector3(0.16, 0.90, 0.18)
+		var lintel_size := Vector3(1.20, 0.18, 0.18)
+		var portal_z := end_sign * (TILE_SIZE * 0.47)
+		var left_position := Vector3(-0.54, 0.43, portal_z)
+		var right_position := Vector3(0.54, 0.43, portal_z)
+		var lintel_position := Vector3(0, 0.88, portal_z)
+		if axis == "east_west":
+			pillar_size = Vector3(0.18, 0.90, 0.16)
+			lintel_size = Vector3(0.18, 0.18, 1.20)
+			var portal_x := end_sign * (TILE_SIZE * 0.47)
+			left_position = Vector3(portal_x, 0.43, -0.54)
+			right_position = Vector3(portal_x, 0.43, 0.54)
+			lintel_position = Vector3(portal_x, 0.88, 0)
+		_add_road_piece(tile, "TunnelVisual_PortalLeft_%s" % str(end_sign), pillar_size, left_position, concrete)
+		_add_road_piece(tile, "TunnelVisual_PortalRight_%s" % str(end_sign), pillar_size, right_position, concrete)
+		_add_road_piece(tile, "TunnelVisual_Lintel_%s" % str(end_sign), lintel_size, lintel_position, concrete)
 
 func _create_bridge_visual(tile: Area3D, axis: String, deck_center_y: float) -> void:
 	for child in tile.get_children():
@@ -661,7 +740,7 @@ func _load_city() -> void:
 		if not tile_nodes.has(key):
 			continue
 		var mode := int(saved_tiles[key])
-		if mode < BuildMode.ROAD or (mode > BuildMode.PARK and mode != BuildMode.BRIDGE):
+		if mode < BuildMode.ROAD or (mode > BuildMode.PARK and mode not in [BuildMode.BRIDGE, BuildMode.TUNNEL]):
 			continue
 		built_tiles[key] = mode
 		var coords := key.split(",")
