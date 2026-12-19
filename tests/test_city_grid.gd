@@ -49,6 +49,10 @@ func _initialize() -> void:
 	assert(bridge_grid.bridge_axis(Vector2i(2, 1), 1) == "north_south")
 	assert(bridge_grid.bridge_axis(Vector2i(2, 2), 1) == "north_south")
 	assert(bridge_grid.bridge_axis(Vector2i(2, 3), 1) == "north_south")
+	for bridge_y in range(1, 4):
+		assert(bridge_grid.set_zone(Vector2i(2, bridge_y), 1))
+	assert(bridge_grid.road_connection_mask(Vector2i(2, 0), 1) == 4)
+	assert(bridge_grid.road_connection_mask(Vector2i(2, 4), 1) == 1)
 	assert(bridge_grid.bridge_axis(Vector2i(1, 2), 1) == "none")
 	assert(bridge_grid.set_zone(Vector2i(0, 2), 1))
 	assert(bridge_grid.set_zone(Vector2i(4, 2), 1))
