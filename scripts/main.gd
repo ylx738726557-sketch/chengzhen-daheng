@@ -22,6 +22,7 @@ var camera: Camera3D
 var status_label: Label
 var mode_label: Label
 var map_root: Node3D
+var city_grid: CityGrid
 var drag_origin := Vector2.ZERO
 var dragging := false
 
@@ -51,6 +52,7 @@ const MODE_COLORS := {
 }
 
 func _ready() -> void:
+	city_grid = CityGrid.new(MAP_SIZE, MAP_SIZE, TILE_SIZE)
 	_create_world()
 	_create_map()
 	_create_camera()
@@ -91,7 +93,7 @@ func _create_map() -> void:
 		for z in range(MAP_SIZE):
 			var tile := Area3D.new()
 			tile.name = "Tile_%d_%d" % [x, z]
-			tile.position = Vector3((x - MAP_SIZE / 2.0 + 0.5) * TILE_SIZE, 0, (z - MAP_SIZE / 2.0 + 0.5) * TILE_SIZE)
+			tile.position = city_grid.world_position(Vector2i(x, z))
 			tile.set_meta("grid", Vector2i(x, z))
 			var mesh_instance := MeshInstance3D.new()
 			var mesh := BoxMesh.new()
@@ -233,6 +235,7 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 		var refund := int(MODE_COSTS.get(old_mode, 0) * 0.35)
 		money += refund
 		built_tiles.erase(key)
+		city_grid.set_zone(grid, -1)
 		var base_mesh: MeshInstance3D = null
 		for child in area.get_children():
 			if child is MeshInstance3D:
@@ -262,6 +265,7 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 		return
 	money -= cost
 	built_tiles[key] = int(build_mode)
+	city_grid.set_zone(grid, int(build_mode))
 	_apply_building(area, build_mode)
 	if build_mode == BuildMode.RESIDENTIAL:
 		population += 20
@@ -346,6 +350,7 @@ func _load_city() -> void:
 		var tile: Area3D = tile_nodes[key]
 		_reset_tile_visual(tile, Vector2i(int(key.split(",")[0]), int(key.split(",")[1])))
 	built_tiles.clear()
+	city_grid = CityGrid.new(MAP_SIZE, MAP_SIZE, TILE_SIZE)
 	money = max(0, int(parsed.get("money", STARTING_MONEY)))
 	happiness = clampi(int(parsed.get("happiness", 70)), 0, 100)
 	var saved_tiles: Dictionary = parsed.get("built_tiles", {})
@@ -356,6 +361,8 @@ func _load_city() -> void:
 		if mode < BuildMode.ROAD or mode > BuildMode.PARK:
 			continue
 		built_tiles[key] = mode
+		var coords := key.split(",")
+		city_grid.set_zone(Vector2i(int(coords[0]), int(coords[1])), mode)
 		var tile: Area3D = tile_nodes[key]
 		_apply_building(tile, mode)
 	_update_population()
