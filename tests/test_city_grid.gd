@@ -3,7 +3,7 @@ extends SceneTree
 const CityGridScript = preload("res://scripts/city_grid.gd")
 
 func _initialize() -> void:
-	var grid = CityGridScript.new(4, 3, 2.0)
+	var grid = CityGridScript.new(4, 4, 2.0)
 	assert(grid.contains(Vector2i(0, 0)))
 	assert(not grid.contains(Vector2i(4, 0)))
 	assert(grid.set_zone(Vector2i(1, 1), 1))
