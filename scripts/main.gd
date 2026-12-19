@@ -175,7 +175,6 @@ func _create_ui() -> void:
 	_add_tool_button(row, "商业 $700", BuildMode.COMMERCIAL)
 	_add_tool_button(row, "工业 $600", BuildMode.INDUSTRIAL)
 	_add_tool_button(row, "公园 $300", BuildMode.PARK)
-	_add_tool_button(row, "桥梁 $1500", BuildMode.BRIDGE)
 	_add_tool_button(row, "拆除", BuildMode.DEMOLISH)
 	var terrain_row := HBoxContainer.new()
 	terrain_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -184,6 +183,7 @@ func _create_ui() -> void:
 	_add_tool_button(terrain_row, "降低", BuildMode.LOWER_TERRAIN)
 	_add_tool_button(terrain_row, "水域", BuildMode.WATER)
 	_add_tool_button(terrain_row, "陆地", BuildMode.LAND)
+	_add_tool_button(terrain_row, "桥梁 $1500", BuildMode.BRIDGE)
 	var management_row := HBoxContainer.new()
 	management_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	tools.add_child(management_row)
@@ -379,8 +379,9 @@ func _place_bridge(tile: Area3D, grid: Vector2i, key: String) -> void:
 		return
 	money -= cost
 	built_tiles[key] = BuildMode.BRIDGE
-	city_grid.set_zone(grid, BuildMode.BRIDGE)
+	city_grid.set_zone(grid, BuildMode.ROAD)
 	_apply_building(tile, BuildMode.BRIDGE)
+	_refresh_road_visuals_around(grid)
 	_update_ui()
 	mode_label.text = "桥梁路段建成（%s），支出 $%d。继续点击同一跨水路线的其他水域地块即可延伸桥面。" % [axis, cost]
 
@@ -650,7 +651,8 @@ func _load_city() -> void:
 			continue
 		built_tiles[key] = mode
 		var coords := key.split(",")
-		city_grid.set_zone(Vector2i(int(coords[0]), int(coords[1])), mode)
+		var restored_cell := Vector2i(int(coords[0]), int(coords[1]))
+		city_grid.set_zone(restored_cell, BuildMode.ROAD if mode == BuildMode.BRIDGE else mode)
 		var tile: Area3D = tile_nodes[key]
 		_apply_building(tile, mode)
 	for key in built_tiles.keys():
