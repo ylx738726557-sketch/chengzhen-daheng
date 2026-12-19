@@ -30,5 +30,15 @@ func _initialize() -> void:
 	var invalid := snapshot.duplicate(true)
 	invalid["cells"] = []
 	assert(not restored.load_dictionary(invalid))
+	var invalid_terrain := snapshot.duplicate(true)
+	invalid_terrain["cells"][0]["terrain"] = 99
+	assert(not restored.load_dictionary(invalid_terrain))
+	assert(restored.get_cell(Vector2i(2, 2)).get("terrain") == CityGridScript.Terrain.WATER)
+	var invalid_elevation := snapshot.duplicate(true)
+	invalid_elevation["cells"][0]["elevation"] = "high"
+	assert(not restored.load_dictionary(invalid_elevation))
+	var infinite_elevation := snapshot.duplicate(true)
+	infinite_elevation["cells"][0]["elevation"] = INF
+	assert(not restored.load_dictionary(infinite_elevation))
 	print("CityGrid tests passed.")
 	quit()
