@@ -79,6 +79,10 @@ func _initialize() -> void:
 	assert(hill_span.size() == 3)
 	assert(hill_span[0] == Vector2i(2, 1))
 	assert(hill_span[2] == Vector2i(2, 3))
+	for tunnel_cell in hill_span:
+		assert(tunnel_grid.set_zone(tunnel_cell, 1))
+	assert(tunnel_grid.road_connection_mask(Vector2i(2, 0), 1) == 4)
+	assert(tunnel_grid.road_connection_mask(Vector2i(2, 4), 1) == 1)
 	assert(tunnel_grid.tunnel_span(Vector2i(1, 2), 1).is_empty())
 	var horizontal_tunnel = CityGridScript.new(5, 5, 2.0)
 	for hill_x in range(1, 4):
