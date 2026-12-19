@@ -123,6 +123,29 @@ func water_connection_mask(cell: Vector2i) -> int:
 func water_shape(cell: Vector2i) -> String:
 	return _connection_shape(water_connection_mask(cell))
 
+## Returns the bridge direction when a continuous water strip is joined by roads on both banks.
+## Water cells between the same two road banks all receive the same axis.
+func bridge_axis(cell: Vector2i, road_mode: int) -> String:
+	if not contains(cell):
+		return "none"
+	if int(cells[_index(cell)].get("terrain", Terrain.PLAIN)) != Terrain.WATER:
+		return "none"
+	if _has_road_bank(cell, Vector2i(0, -1), road_mode) and _has_road_bank(cell, Vector2i(0, 1), road_mode):
+		return "north_south"
+	if _has_road_bank(cell, Vector2i(-1, 0), road_mode) and _has_road_bank(cell, Vector2i(1, 0), road_mode):
+		return "east_west"
+	return "none"
+
+func _has_road_bank(cell: Vector2i, direction: Vector2i, road_mode: int) -> bool:
+	var cursor := cell + direction
+	while contains(cursor):
+		var data: Dictionary = cells[_index(cursor)]
+		if int(data.get("terrain", Terrain.PLAIN)) == Terrain.WATER:
+			cursor += direction
+			continue
+		return int(data.get("zone", -1)) == road_mode
+	return false
+
 func _connection_shape(mask: int) -> String:
 	var degree := _bit_count(mask)
 	if degree == 0:
