@@ -419,8 +419,15 @@ func _create_bridge_visual(tile: Area3D, axis: String, deck_center_y: float) -> 
 		if axis == "east_west":
 			rail_size = Vector3(TILE_SIZE, 0.34, 0.08)
 			rail_position = Vector3(0, deck_center_y + 0.25, side * 0.48)
-			pier_position = Vector3(0, (deck_center_y - 0.08) * 0.5 - 0.15, side * 0.29)
+			pier_position = Vector3(0, 0, side * 0.29)
 			pier_size = Vector3(0.22, 0.55, 0.20)
+		var pier_bottom := -0.20
+		var pier_top := deck_center_y - 0.08
+		pier_size.y = maxf(0.2, pier_top - pier_bottom)
+		if axis == "east_west":
+			pier_position.y = (pier_top + pier_bottom) * 0.5
+		else:
+			pier_position.y = (pier_top + pier_bottom) * 0.5
 		_add_road_piece(tile, "BridgeVisual_Rail_%s" % str(side), rail_size, rail_position, rail_material)
 		_add_road_piece(tile, "BridgeVisual_Pier_%s" % str(side), pier_size, pier_position, pier_material)
 
