@@ -419,6 +419,8 @@ func _refresh_terrain_visuals_around(grid: Vector2i) -> void:
 	for offset in CityGrid.CARDINALS:
 		_refresh_terrain_visual(grid + offset)
 		_refresh_water_visual(grid + offset)
+	# A changed elevation also changes the ramp geometry of adjacent roads.
+	_refresh_road_visuals_around(grid)
 
 func _refresh_terrain_visual(grid: Vector2i) -> void:
 	if not city_grid.contains(grid):
