@@ -7,6 +7,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Keep only the newest validation run for main; rapid commits should not
+# leave a long queue of obsolete runs behind.
+concurrency:
+  group: godot-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
