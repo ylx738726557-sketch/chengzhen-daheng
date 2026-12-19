@@ -19,6 +19,8 @@ func _initialize() -> void:
 	assert(grid.road_shape(Vector2i(1, 1), 1) == "cross")
 	assert(grid.road_grade(Vector2i(1, 1), Vector2i(2, 1)) == 0.0)
 	assert(grid.road_slope_class(Vector2i(1, 1), Vector2i(2, 1)) == "flat")
+	assert(not grid.set_elevation(Vector2i(2, 1), INF))
+	assert(not grid.set_terrain(Vector2i(2, 1), CityGridScript.Terrain.HILL, INF))
 	assert(grid.set_elevation(Vector2i(2, 1), 0.2))
 	assert(is_equal_approx(grid.road_grade(Vector2i(1, 1), Vector2i(2, 1)), 0.1))
 	assert(grid.road_slope_class(Vector2i(1, 1), Vector2i(2, 1)) == "gentle")
