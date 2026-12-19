@@ -83,7 +83,23 @@ func road_degree(cell: Vector2i, road_mode: int) -> int:
 	return _bit_count(road_connection_mask(cell, road_mode))
 
 func road_shape(cell: Vector2i, road_mode: int) -> String:
-	var mask := road_connection_mask(cell, road_mode)
+	return _connection_shape(road_connection_mask(cell, road_mode))
+
+## Water cells use the same cardinal bit order as roads: north=1, east=2, south=4, west=8.
+func water_connection_mask(cell: Vector2i) -> int:
+	if not contains(cell):
+		return 0
+	var mask := 0
+	for i in range(CARDINALS.size()):
+		var neighbor: Vector2i = cell + CARDINALS[i]
+		if contains(neighbor) and int(cells[_index(neighbor)].get("terrain", Terrain.PLAIN)) == Terrain.WATER:
+			mask |= 1 << i
+	return mask
+
+func water_shape(cell: Vector2i) -> String:
+	return _connection_shape(water_connection_mask(cell))
+
+func _connection_shape(mask: int) -> String:
 	var degree := _bit_count(mask)
 	if degree == 0:
 		return "isolated"
