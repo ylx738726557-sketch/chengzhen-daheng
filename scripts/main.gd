@@ -273,14 +273,8 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 		var old_mode := int(built_tiles[key])
 		var removal_cells: Array[Vector2i] = [grid]
 		# Resolve the full structure before clearing its road-zone data.
-		if old_mode == BuildMode.BRIDGE:
-			var bridge_span := city_grid.bridge_span(grid, BuildMode.ROAD)
-			if not bridge_span.is_empty():
-				removal_cells = bridge_span
-		elif old_mode == BuildMode.TUNNEL:
-			var tunnel_span := city_grid.tunnel_span(grid, BuildMode.ROAD)
-			if not tunnel_span.is_empty():
-				removal_cells = tunnel_span
+		if old_mode in [BuildMode.BRIDGE, BuildMode.TUNNEL]:
+			removal_cells = _built_structure_span(grid, old_mode)
 		var refund := 0
 		for removal_cell in removal_cells:
 			var removal_key := "%d,%d" % [removal_cell.x, removal_cell.y]
@@ -373,6 +367,37 @@ func _apply_building(tile: Area3D, mode: BuildMode) -> void:
 	building.material_override = building_mat
 	building.position = Vector3(0, 0.4, 0)
 	tile.add_child(building)
+
+## Finds a complete straight structure from built-tile records.
+## It still works if an approach road was removed before demolition.
+func _built_structure_span(cell: Vector2i, structure_mode: int) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var vertical := false
+	for direction_check in [Vector2i(0, -1), Vector2i(0, 1)]:
+		var neighbor_key := "%d,%d" % [cell.x + direction_check.x, cell.y + direction_check.y]
+		if int(built_tiles.get(neighbor_key, -1)) == structure_mode:
+			vertical = true
+			break
+	var direction := Vector2i(0, 1) if vertical else Vector2i(1, 0)
+	var first := cell
+	while city_grid.contains(first - direction):
+		var previous_key := "%d,%d" % [first.x - direction.x, first.y - direction.y]
+		if int(built_tiles.get(previous_key, -1)) != structure_mode:
+			break
+		first -= direction
+	var last := cell
+	while city_grid.contains(last + direction):
+		var next_key := "%d,%d" % [last.x + direction.x, last.y + direction.y]
+		if int(built_tiles.get(next_key, -1)) != structure_mode:
+			break
+		last += direction
+	var cursor := first
+	while true:
+		result.append(cursor)
+		if cursor == last:
+			break
+		cursor += direction
+	return result
 
 func _place_bridge(tile: Area3D, grid: Vector2i, key: String) -> void:
 	if int(city_grid.get_cell(grid).get("terrain", CityGrid.Terrain.PLAIN)) != CityGrid.Terrain.WATER:
