@@ -51,7 +51,7 @@ jobs:
           set -o pipefail
           sudo apt-get update
           sudo apt-get install -y xvfb libgl1-mesa-dri
-          output="$(xvfb-run -a godot --path . --rendering-method gl_compatibility --rendering-driver opengl3 --quit-after 3 2>&1)" || { printf '%s\n' "$output"; exit 1; }
+          output="$(xvfb-run -a godot --path . --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --quit-after 3 2>&1)" || { printf '%s\n' "$output"; exit 1; }
           printf '%s\n' "$output"
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' <<< "$output"; then
             echo "Main scene startup reported script or rendering errors."
