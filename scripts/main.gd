@@ -16,6 +16,8 @@ var residential_demand := 50
 var commercial_demand := 50
 var happiness := 70
 var built_tiles: Dictionary = {}
+var building_levels: Dictionary = {}
+var selected_tile_key := ""
 var tile_materials: Dictionary = {}
 var tile_nodes: Dictionary = {}
 var economy_clock := 0.0
@@ -212,6 +214,11 @@ func _create_ui() -> void:
 	load_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	load_button.pressed.connect(_load_city)
 	management_row.add_child(load_button)
+	var upgrade_button := Button.new()
+	upgrade_button.text = "升级选中建筑"
+	upgrade_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	upgrade_button.pressed.connect(_upgrade_selected_building)
+	management_row.add_child(upgrade_button)
 
 func _add_tool_button(parent: Control, caption: String, mode: BuildMode) -> void:
 	var button := Button.new()
@@ -276,7 +283,13 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 		mode_label.text = "%s完成，当前高度 %.1f。" % [MODE_NAMES[build_mode], city_grid.get_cell(grid).get("elevation", 0.0)]
 		return
 	if build_mode == BuildMode.SELECT:
-		mode_label.text = "地块 %d,%d：%s" % [grid.x + 1, grid.y + 1, str(built_tiles.get(key, "空地"))]
+		selected_tile_key = key if built_tiles.has(key) else ""
+		var selected_mode := int(built_tiles.get(key, -1))
+		if selected_tile_key.is_empty():
+			mode_label.text = "地块 %d,%d：空地" % [grid.x + 1, grid.y + 1]
+		else:
+			var level := int(building_levels.get(key, 1))
+			mode_label.text = "地块 %d,%d：%s，等级 %d" % [grid.x + 1, grid.y + 1, MODE_NAMES.get(selected_mode, "设施"), level]
 		return
 	if build_mode == BuildMode.DEMOLISH:
 		if not built_tiles.has(key):
@@ -295,6 +308,9 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 				continue
 			refund += int(MODE_COSTS.get(removed_mode, 0) * 0.35)
 			built_tiles.erase(removal_key)
+			building_levels.erase(removal_key)
+			if selected_tile_key == removal_key:
+				selected_tile_key = ""
 			city_grid.set_zone(removal_cell, -1)
 			_reset_tile_visual(tile_nodes[removal_key], removal_cell)
 			_refresh_terrain_visuals_around(removal_cell)
@@ -370,13 +386,14 @@ func _apply_building(tile: Area3D, mode: BuildMode) -> void:
 	mesh_instance.material_override = zone_mat
 	var building := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	box.size = Vector3(0.95, 0.65, 0.95)
+	var level := clampi(int(building_levels.get("%d,%d" % [grid.x, grid.y], 1)), 1, 3)
+	box.size = Vector3(0.95, 0.65 + float(level - 1) * 0.35, 0.95)
 	building.mesh = box
 	var building_mat := StandardMaterial3D.new()
 	building_mat.albedo_color = MODE_COLORS[mode].lightened(0.2)
 	building_mat.roughness = 0.8
 	building.material_override = building_mat
-	building.position = Vector3(0, 0.4, 0)
+	building.position = Vector3(0, 0.4 + float(level - 1) * 0.18, 0)
 	tile.add_child(building)
 
 ## Finds a complete straight structure from built-tile records.
@@ -713,8 +730,33 @@ func _add_water_piece(parent: Area3D, piece_name: String, piece_size: Vector3, p
 	piece.material_override = material
 	parent.add_child(piece)
 
+func _upgrade_selected_building() -> void:
+	if selected_tile_key.is_empty() or not built_tiles.has(selected_tile_key):
+		mode_label.text = "请先使用“查看”工具选择一栋住宅、商业或工业建筑。"
+		return
+	var mode := int(built_tiles[selected_tile_key])
+	if mode not in [BuildMode.RESIDENTIAL, BuildMode.COMMERCIAL, BuildMode.INDUSTRIAL]:
+		mode_label.text = "道路、公园、桥梁和隧道暂不支持升级。"
+		return
+	var current_level := int(building_levels.get(selected_tile_key, 1))
+	if current_level >= 3:
+		mode_label.text = "该建筑已经达到最高等级 3。"
+		return
+	var upgrade_cost := current_level * 1000
+	if money < upgrade_cost:
+		mode_label.text = "升级资金不足，需要 $%d。" % upgrade_cost
+		return
+	money -= upgrade_cost
+	building_levels[selected_tile_key] = current_level + 1
+	var tile: Area3D = tile_nodes[selected_tile_key]
+	_reset_tile_visual(tile, tile.get_meta("grid"))
+	_apply_building(tile, mode)
+	_update_population()
+	_update_ui()
+	mode_label.text = "建筑升级成功：等级 %d → %d，花费 $%d。人口/岗位与收入将同步提升。" % [current_level, current_level + 1, upgrade_cost]
+
 func _update_population() -> void:
-	var economy := CityEconomy.calculate(built_tiles)
+	var economy := CityEconomy.calculate(built_tiles, building_levels)
 	population = int(economy["population"])
 	jobs = int(economy["jobs"])
 	employed = int(economy["employed"])
@@ -724,10 +766,11 @@ func _update_population() -> void:
 
 func _save_city() -> void:
 	var save_data := {
-		"version": 3,
+		"version": 4,
 		"money": money,
 		"happiness": happiness,
 		"built_tiles": built_tiles,
+		"building_levels": building_levels,
 		"city_grid": city_grid.to_dictionary()
 	}
 	var file := FileAccess.open("user://city_save.json", FileAccess.WRITE)
@@ -748,7 +791,7 @@ func _load_city() -> void:
 		return
 	var parsed = JSON.parse_string(file.get_as_text())
 	file.close()
-	if typeof(parsed) != TYPE_DICTIONARY or int(parsed.get("version", 0)) not in [1, 2, 3]:
+	if typeof(parsed) != TYPE_DICTIONARY or int(parsed.get("version", 0)) not in [1, 2, 3, 4]:
 		mode_label.text = "存档格式不正确或版本不兼容。"
 		return
 	if typeof(parsed.get("built_tiles", {})) != TYPE_DICTIONARY:
@@ -764,12 +807,24 @@ func _load_city() -> void:
 	if not _validate_saved_tiles(saved_tiles, loaded_grid):
 		mode_label.text = "存档建筑数据损坏，未覆盖当前城市。"
 		return
+	var saved_levels: Dictionary = {}
+	if int(parsed.get("version", 0)) >= 4:
+		if typeof(parsed.get("building_levels", {})) != TYPE_DICTIONARY:
+			mode_label.text = "存档建筑等级数据损坏，未覆盖当前城市。"
+			return
+		saved_levels = parsed.get("building_levels", {})
+		if not _validate_building_levels(saved_levels, saved_tiles):
+			mode_label.text = "存档建筑等级数据无效，未覆盖当前城市。"
+			return
 
 	# 完成数据校验后再清理旧城市，避免损坏存档破坏当前进度。
 	for key in tile_nodes.keys():
 		var tile: Area3D = tile_nodes[key]
 		_reset_tile_visual(tile, Vector2i(int(key.split(",")[0]), int(key.split(",")[1])))
 	built_tiles.clear()
+	building_levels.clear()
+	building_levels = saved_levels.duplicate()
+	selected_tile_key = ""
 	city_grid = loaded_grid
 	for key in tile_nodes.keys():
 		var coords: PackedStringArray = key.split(",")
@@ -812,6 +867,19 @@ func _load_city() -> void:
 	_update_population()
 	_update_ui()
 	mode_label.text = "城市存档读取完成。"
+
+func _validate_building_levels(saved_levels: Dictionary, saved_tiles: Dictionary) -> bool:
+	for key in saved_levels.keys():
+		if typeof(key) != TYPE_STRING or not saved_tiles.has(key):
+			return false
+		if typeof(saved_levels[key]) != TYPE_INT:
+			return false
+		var mode := int(saved_tiles[key])
+		if mode not in [BuildMode.RESIDENTIAL, BuildMode.COMMERCIAL, BuildMode.INDUSTRIAL]:
+			return false
+		if int(saved_levels[key]) < 2 or int(saved_levels[key]) > 3:
+			return false
+	return true
 
 func _validate_saved_tiles(saved_tiles: Dictionary, loaded_grid: CityGrid) -> bool:
 	for key in saved_tiles.keys():
