@@ -32,6 +32,8 @@ var map_root: Node3D
 var city_grid: CityGrid
 var drag_origin := Vector2.ZERO
 var dragging := false
+var road_drag_active := false
+var last_road_drag_cell := Vector2i(-999, -999)
 
 const MODE_NAMES := {
 	BuildMode.SELECT: "查看",
@@ -254,15 +256,112 @@ func _update_ui() -> void:
 		status_label.text = "资金：$%s   人口：%s   就业：%s/%s   幸福：%s%%" % [str(money), str(population), str(employed), str(jobs), str(happiness)]
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch and event.pressed:
-		_place_from_screen(event.position)
-	elif event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			road_drag_active = build_mode == BuildMode.ROAD
+			last_road_drag_cell = Vector2i(-999, -999)
 			_place_from_screen(event.position)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			if road_drag_active:
+				last_road_drag_cell = _grid_from_screen(event.position)
+		else:
+			road_drag_active = false
+			last_road_drag_cell = Vector2i(-999, -999)
+	elif event is InputEventScreenDrag:
+		if road_drag_active and build_mode == BuildMode.ROAD:
+			_extend_road_drag(event.position)
+	elif event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				road_drag_active = build_mode == BuildMode.ROAD
+				last_road_drag_cell = Vector2i(-999, -999)
+				_place_from_screen(event.position)
+				if road_drag_active:
+					last_road_drag_cell = _grid_from_screen(event.position)
+			else:
+				road_drag_active = false
+				last_road_drag_cell = Vector2i(-999, -999)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			camera.size = max(20.0, camera.size - 2.5)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			camera.size = min(65.0, camera.size + 2.5)
+	elif event is InputEventMouseMotion:
+		if road_drag_active and build_mode == BuildMode.ROAD and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			_extend_road_drag(event.position)
+
+func _grid_from_screen(screen_pos: Vector2) -> Vector2i:
+	if camera == null:
+		return Vector2i(-999, -999)
+	var origin := camera.project_ray_origin(screen_pos)
+	var direction := camera.project_ray_normal(screen_pos)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 300.0)
+	query.collide_with_areas = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return Vector2i(-999, -999)
+	var area := hit.collider as Area3D
+	if area == null or not area.has_meta("grid"):
+		return Vector2i(-999, -999)
+	return area.get_meta("grid") as Vector2i
+
+func _extend_road_drag(screen_pos: Vector2) -> void:
+	var target := _grid_from_screen(screen_pos)
+	if not city_grid.contains(target):
+		return
+	if not city_grid.contains(last_road_drag_cell):
+		_place_road_cell(target)
+		last_road_drag_cell = target
+		return
+	if target == last_road_drag_cell:
+		return
+	var path := _grid_line(last_road_drag_cell, target)
+	for i in range(1, path.size()):
+		_place_road_cell(path[i])
+	last_road_drag_cell = target
+
+## Integer Bresenham line: every crossed grid cell is visited without gaps.
+func _grid_line(from_cell: Vector2i, to_cell: Vector2i) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var x := from_cell.x
+	var y := from_cell.y
+	var dx := absi(to_cell.x - from_cell.x)
+	var sx := 1 if from_cell.x < to_cell.x else -1
+	var dy := -absi(to_cell.y - from_cell.y)
+	var sy := 1 if from_cell.y < to_cell.y else -1
+	var error := dx + dy
+	while true:
+		result.append(Vector2i(x, y))
+		if x == to_cell.x and y == to_cell.y:
+			break
+		var twice_error := 2 * error
+		if twice_error >= dy:
+			error += dy
+			x += sx
+		if twice_error <= dx:
+			error += dx
+			y += sy
+	return result
+
+func _place_road_cell(grid: Vector2i) -> void:
+	if not city_grid.contains(grid):
+		return
+	var key := "%d,%d" % [grid.x, grid.y]
+	if int(city_grid.get_cell(grid).get("terrain", CityGrid.Terrain.PLAIN)) == CityGrid.Terrain.WATER:
+		mode_label.text = "水域不能直接铺设道路，请使用桥梁工具。"
+		return
+	if built_tiles.has(key):
+		return
+	var cost := int(MODE_COSTS[BuildMode.ROAD])
+	if money < cost:
+		mode_label.text = "资金不足，无法继续铺路。"
+		road_drag_active = false
+		return
+	money -= cost
+	built_tiles[key] = BuildMode.ROAD
+	city_grid.set_zone(grid, BuildMode.ROAD)
+	_apply_building(tile_nodes[key], BuildMode.ROAD)
+	_refresh_road_visuals_around(grid)
+	_update_ui()
+
 
 func _place_from_screen(screen_pos: Vector2) -> void:
 	var origin := camera.project_ray_origin(screen_pos)
@@ -277,6 +376,9 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 		return
 	var grid: Vector2i = area.get_meta("grid")
 	var key := "%d,%d" % [grid.x, grid.y]
+	if build_mode == BuildMode.ROAD:
+		_place_road_cell(grid)
+		return
 	if build_mode in [BuildMode.RAISE_TERRAIN, BuildMode.LOWER_TERRAIN, BuildMode.WATER, BuildMode.LAND]:
 		if built_tiles.has(key):
 			mode_label.text = "请先拆除该地块上的建筑或道路，再编辑地形。"
