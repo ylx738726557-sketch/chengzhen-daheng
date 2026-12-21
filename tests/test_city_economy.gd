@@ -1,0 +1,46 @@
+extends SceneTree
+
+const Economy = preload("res://scripts/city_economy.gd")
+
+func _initialize() -> void:
+	var empty := Economy.calculate({})
+	assert(empty["population"] == 0)
+	assert(empty["jobs"] == 0)
+	assert(empty["employed"] == 0)
+	assert(empty["unemployment_rate"] == 0.0)
+	assert(empty["residential_demand"] == 50)
+	assert(empty["commercial_demand"] == 50)
+	assert(empty["net"] == 0)
+
+	var balanced := Economy.calculate({
+		"0,0": 2,
+		"1,0": 3,
+		"2,0": 4,
+		"3,0": 5,
+		"4,0": 1,
+		"5,0": 6,
+		"6,0": 12
+	})
+	assert(balanced["population"] == 20)
+	assert(balanced["jobs"] == 50)
+	assert(balanced["employed"] == 20)
+	assert(is_equal_approx(balanced["unemployment_rate"], 0.0))
+	assert(balanced["residential_demand"] == 100)
+	assert(balanced["commercial_demand"] == 0)
+	assert(balanced["income"] == 235)
+	assert(balanced["zone_maintenance"] == 36)
+	assert(balanced["road_maintenance"] == 3)
+	assert(balanced["bridge_maintenance"] == 8)
+	assert(balanced["tunnel_maintenance"] == 10)
+	assert(balanced["expenses"] == 57)
+	assert(balanced["net"] == 178)
+
+	var homes_only := Economy.calculate({"0,0": 2, "1,0": 2, "2,0": 2})
+	assert(homes_only["population"] == 60)
+	assert(homes_only["jobs"] == 0)
+	assert(homes_only["employed"] == 0)
+	assert(is_equal_approx(homes_only["unemployment_rate"], 1.0))
+	assert(homes_only["residential_demand"] == 0)
+	assert(homes_only["commercial_demand"] == 100)
+	print("CityEconomy tests passed.")
+	quit()
