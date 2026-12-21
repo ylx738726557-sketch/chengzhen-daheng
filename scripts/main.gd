@@ -153,23 +153,29 @@ func _create_ui() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
 	status_label = Label.new()
-	status_label.add_theme_font_size_override("font_size", 18)
+	status_label.add_theme_font_size_override("font_size", 14)
 	top.add_child(status_label)
 
 	var tools_panel := PanelContainer.new()
 	tools_panel.anchor_left = 0.02
-	tools_panel.anchor_top = 0.57
+	tools_panel.anchor_top = 0.52
 	tools_panel.anchor_right = 0.98
 	tools_panel.anchor_bottom = 0.98
 	layer.add_child(tools_panel)
+	var tools_scroll := ScrollContainer.new()
+	tools_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tools_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tools_panel.add_child(tools_scroll)
 	var tools := VBoxContainer.new()
-	tools_panel.add_child(tools)
+	tools.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tools_scroll.add_child(tools)
 	mode_label = Label.new()
 	mode_label.text = "选择建设工具"
 	mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tools.add_child(mode_label)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var row := GridContainer.new()
+	row.columns = 4
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tools.add_child(row)
 	_add_tool_button(row, "查看", BuildMode.SELECT)
 	_add_tool_button(row, "道路 $100", BuildMode.ROAD)
@@ -178,8 +184,9 @@ func _create_ui() -> void:
 	_add_tool_button(row, "工业 $600", BuildMode.INDUSTRIAL)
 	_add_tool_button(row, "公园 $300", BuildMode.PARK)
 	_add_tool_button(row, "拆除", BuildMode.DEMOLISH)
-	var terrain_row := HBoxContainer.new()
-	terrain_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var terrain_row := GridContainer.new()
+	terrain_row.columns = 4
+	terrain_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tools.add_child(terrain_row)
 	_add_tool_button(terrain_row, "抬高", BuildMode.RAISE_TERRAIN)
 	_add_tool_button(terrain_row, "降低", BuildMode.LOWER_TERRAIN)
@@ -201,11 +208,11 @@ func _create_ui() -> void:
 	load_button.pressed.connect(_load_city)
 	management_row.add_child(load_button)
 
-func _add_tool_button(parent: HBoxContainer, caption: String, mode: BuildMode) -> void:
+func _add_tool_button(parent: Control, caption: String, mode: BuildMode) -> void:
 	var button := Button.new()
 	button.text = caption
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size = Vector2(0, 36)
+	button.custom_minimum_size = Vector2(0, 42)
 	button.pressed.connect(func(): _set_mode(mode))
 	parent.add_child(button)
 
