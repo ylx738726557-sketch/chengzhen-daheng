@@ -49,9 +49,11 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          output="$(godot --headless --path . --quit-after 3 2>&1)" || { printf '%s\n' "$output"; exit 1; }
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          output="$(xvfb-run -a godot --path . --rendering-method gl_compatibility --rendering-driver opengl3 --quit-after 3 2>&1)" || { printf '%s\n' "$output"; exit 1; }
           printf '%s\n' "$output"
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' <<< "$output"; then
-            echo "Main scene startup reported script errors."
+            echo "Main scene startup reported script or rendering errors."
             exit 1
           fi
