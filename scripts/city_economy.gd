@@ -11,7 +11,7 @@ const BRIDGE := 6
 const TUNNEL := 12
 
 static func calculate(built_tiles: Dictionary, building_levels: Dictionary = {}) -> Dictionary:
- 	var counts := {
+	var counts := {
 		"residential": 0,
 		"commercial": 0,
 		"industrial": 0,
