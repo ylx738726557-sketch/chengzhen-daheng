@@ -49,8 +49,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          output="$(timeout 45s godot --headless --path . --script tests/test_city_economy.gd --quit-after 3 2>&1)" || { printf '%s\\n' "$output"; exit 1; }
-          printf '%s\\n' "$output"
+          output="$(timeout 45s godot --headless --path . --script tests/test_city_economy.gd --quit-after 3 2>&1)" || { printf '%s\n' "$output"; exit 1; }
+          printf '%s\n' "$output"
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' <<< "$output"; then
             echo "City economy tests reported an assertion or script error."
             exit 1
