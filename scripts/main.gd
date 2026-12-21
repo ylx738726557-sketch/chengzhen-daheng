@@ -928,7 +928,7 @@ func _process(delta: float) -> void:
 		_run_economy_cycle()
 
 func _run_economy_cycle() -> void:
-	var economy := CityEconomy.calculate(built_tiles)
+	var economy := CityEconomy.calculate(built_tiles, building_levels)
 	_update_population()
 	last_income = int(economy["income"])
 	last_expenses = int(economy["expenses"])
