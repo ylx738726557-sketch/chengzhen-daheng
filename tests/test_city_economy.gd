@@ -53,5 +53,22 @@ func _initialize() -> void:
 	assert(upgraded["income"] == 525)
 	assert(upgraded["zone_maintenance"] == 72)
 	assert(upgraded["net"] == 453)
+
+	var public_services := Economy.calculate({
+		"0,0": 2,
+		"1,0": 13,
+		"2,0": 14,
+		"3,0": 15,
+		"4,0": 16
+	})
+	assert(public_services["counts"]["schools"] == 1)
+	assert(public_services["counts"]["hospitals"] == 1)
+	assert(public_services["counts"]["fire_stations"] == 1)
+	assert(public_services["counts"]["police_stations"] == 1)
+	assert(is_equal_approx(public_services["education_coverage"], 100.0))
+	assert(is_equal_approx(public_services["health_coverage"], 100.0))
+	assert(is_equal_approx(public_services["fire_coverage"], 100.0))
+	assert(is_equal_approx(public_services["police_coverage"], 100.0))
+	assert(public_services["zone_maintenance"] == 202)
 	print("CityEconomy tests passed.")
 	quit()
