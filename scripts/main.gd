@@ -9,6 +9,11 @@ enum BuildMode { SELECT, ROAD, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, PARK, BRIDGE
 var build_mode: BuildMode = BuildMode.ROAD
 var money := STARTING_MONEY
 var population := 0
+var jobs := 0
+var employed := 0
+var unemployment_rate := 0.0
+var residential_demand := 50
+var commercial_demand := 50
 var happiness := 70
 var built_tiles: Dictionary = {}
 var tile_materials: Dictionary = {}
@@ -223,7 +228,7 @@ func _set_mode(mode: BuildMode) -> void:
 
 func _update_ui() -> void:
 	if is_instance_valid(status_label):
-		status_label.text = "资金：$%s   人口：%s   幸福度：%s%%" % [str(money), str(population), str(happiness)]
+		status_label.text = "资金：$%s   人口：%s   就业：%s/%s   幸福：%s%%" % [str(money), str(population), str(employed), str(jobs), str(happiness)]
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and event.pressed:
@@ -321,12 +326,11 @@ func _place_from_screen(screen_pos: Vector2) -> void:
 	city_grid.set_zone(grid, int(build_mode))
 	_apply_building(area, build_mode)
 	_refresh_road_visuals_around(grid)
-	if build_mode == BuildMode.RESIDENTIAL:
-		population += 20
-	elif build_mode == BuildMode.COMMERCIAL:
+	if build_mode == BuildMode.COMMERCIAL:
 		happiness = min(100, happiness + 1)
 	elif build_mode == BuildMode.PARK:
 		happiness = min(100, happiness + 3)
+	_update_population()
 	_update_ui()
 	mode_label.text = "%s建设完成！支出 $%d。" % [MODE_NAMES[build_mode], cost]
 
@@ -710,10 +714,24 @@ func _add_water_piece(parent: Area3D, piece_name: String, piece_size: Vector3, p
 	parent.add_child(piece)
 
 func _update_population() -> void:
-	population = 0
+	var residential_count := 0
+	var commercial_count := 0
+	var industrial_count := 0
 	for value in built_tiles.values():
-		if int(value) == BuildMode.RESIDENTIAL:
-			population += 20
+		match int(value):
+			BuildMode.RESIDENTIAL:
+				residential_count += 1
+			BuildMode.COMMERCIAL:
+				commercial_count += 1
+			BuildMode.INDUSTRIAL:
+				industrial_count += 1
+	population = residential_count * 20
+	jobs = commercial_count * 20 + industrial_count * 30
+	employed = mini(population, jobs)
+	unemployment_rate = 0.0 if population == 0 else float(population - employed) / float(population)
+	# Demand reacts to the balance between available homes, workers and jobs.
+	residential_demand = clampi(50 + int((jobs - population) * 2), 0, 100)
+	commercial_demand = clampi(50 + int((population - jobs) * 2), 0, 100)
 
 func _save_city() -> void:
 	var save_data := {
@@ -879,6 +897,7 @@ func _run_economy_cycle() -> void:
 	# Taxes and business revenue are balanced against recurring city upkeep.
 	# Roads, bridges and tunnels have separate maintenance rates so large
 	# infrastructure projects carry a meaningful long-term operating cost.
+	_update_population()
 	last_income = residential_count * 35 + commercial_count * 110 + industrial_count * 90
 	var zone_maintenance := (residential_count + commercial_count + industrial_count + park_count) * 12
 	var infrastructure_maintenance := road_count * 3 + bridge_count * 8 + tunnel_count * 10
@@ -886,11 +905,13 @@ func _run_economy_cycle() -> void:
 	money += last_income - last_expenses
 	if money < 0:
 		happiness = max(0, happiness - 2)
+	elif unemployment_rate > 0.5:
+		happiness = max(0, happiness - 2)
 	else:
 		happiness = min(100, happiness + min(1, park_count))
 	_update_ui()
 	if is_instance_valid(mode_label):
-		mode_label.text = "本期收入 $%d（住宅/商业/工业），设施维护 $%d，道路 $%d、桥梁 $%d、隧道 $%d；净收支 $%d。" % [
-			last_income, zone_maintenance, road_count * 3, bridge_count * 8,
-			tunnel_count * 10, last_income - last_expenses
+		mode_label.text = "净收支 $%d；就业 %d/%d（失业率 %.0f%%）；住宅需求 %d%%、商业需求 %d%%。" % [
+			last_income - last_expenses, employed, jobs, unemployment_rate * 100.0,
+			residential_demand, commercial_demand
 		]
