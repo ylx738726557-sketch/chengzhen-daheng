@@ -10,8 +10,8 @@ const PARK := 5
 const BRIDGE := 6
 const TUNNEL := 12
 
-static func calculate(built_tiles: Dictionary) -> Dictionary:
-	var counts := {
+static func calculate(built_tiles: Dictionary, building_levels: Dictionary = {}) -> Dictionary:
+ 	var counts := {
 		"residential": 0,
 		"commercial": 0,
 		"industrial": 0,
@@ -20,16 +20,34 @@ static func calculate(built_tiles: Dictionary) -> Dictionary:
 		"bridges": 0,
 		"tunnels": 0
 	}
-	for value in built_tiles.values():
-		match int(value):
+	var residential_capacity := 0
+	var commercial_jobs := 0
+	var industrial_jobs := 0
+	var residential_income := 0
+	var commercial_income := 0
+	var industrial_income := 0
+	var upgraded_zone_maintenance := 0
+	for key in built_tiles.keys():
+		var level := clampi(int(building_levels.get(key, 1)), 1, 3)
+		match int(built_tiles[key]):
 			RESIDENTIAL:
 				counts["residential"] += 1
+				residential_capacity += 20 * level
+				residential_income += 35 * level
+				upgraded_zone_maintenance += 12 * level
 			COMMERCIAL:
 				counts["commercial"] += 1
+				commercial_jobs += 20 * level
+				commercial_income += 110 * level
+				upgraded_zone_maintenance += 12 * level
 			INDUSTRIAL:
 				counts["industrial"] += 1
+				industrial_jobs += 30 * level
+				industrial_income += 90 * level
+				upgraded_zone_maintenance += 12 * level
 			PARK:
 				counts["parks"] += 1
+				upgraded_zone_maintenance += 12
 			ROAD:
 				counts["roads"] += 1
 			BRIDGE:
@@ -37,14 +55,14 @@ static func calculate(built_tiles: Dictionary) -> Dictionary:
 			TUNNEL:
 				counts["tunnels"] += 1
 
-	var population: int = counts["residential"] * 20
-	var jobs: int = counts["commercial"] * 20 + counts["industrial"] * 30
+	var population: int = residential_capacity
+	var jobs: int = commercial_jobs + industrial_jobs
 	var employed: int = mini(population, jobs)
 	var unemployment_rate := 0.0
 	if population > 0:
 		unemployment_rate = float(population - employed) / float(population)
-	var income: int = counts["residential"] * 35 + counts["commercial"] * 110 + counts["industrial"] * 90
-	var zone_maintenance: int = (counts["residential"] + counts["commercial"] + counts["industrial"] + counts["parks"]) * 12
+	var income: int = residential_income + commercial_income + industrial_income
+	var zone_maintenance: int = upgraded_zone_maintenance
 	var road_maintenance: int = counts["roads"] * 3
 	var bridge_maintenance: int = counts["bridges"] * 8
 	var tunnel_maintenance: int = counts["tunnels"] * 10
