@@ -4,7 +4,7 @@ const MAP_SIZE := 20
 const TILE_SIZE := 2.0
 const STARTING_MONEY := 50000
 
-enum BuildMode { SELECT, ROAD, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, PARK, BRIDGE, DEMOLISH, RAISE_TERRAIN, LOWER_TERRAIN, WATER, LAND, TUNNEL }
+enum BuildMode { SELECT, ROAD, RESIDENTIAL, COMMERCIAL, INDUSTRIAL, PARK, BRIDGE, DEMOLISH, RAISE_TERRAIN, LOWER_TERRAIN, WATER, LAND, TUNNEL, SCHOOL, HOSPITAL, FIRE_STATION, POLICE_STATION }
 
 var build_mode: BuildMode = BuildMode.ROAD
 var money := STARTING_MONEY
@@ -42,6 +42,10 @@ const MODE_NAMES := {
 	BuildMode.PARK: "公园",
 	BuildMode.BRIDGE: "桥梁",
 	BuildMode.TUNNEL: "隧道",
+	BuildMode.SCHOOL: "学校",
+	BuildMode.HOSPITAL: "医院",
+	BuildMode.FIRE_STATION: "消防站",
+	BuildMode.POLICE_STATION: "警察局",
 	BuildMode.DEMOLISH: "拆除",
 	BuildMode.RAISE_TERRAIN: "抬高地形",
 	BuildMode.LOWER_TERRAIN: "降低地形",
@@ -56,6 +60,10 @@ const MODE_COSTS := {
 	BuildMode.PARK: 300,
 	BuildMode.BRIDGE: 1500,
 	BuildMode.TUNNEL: 2500,
+	BuildMode.SCHOOL: 2500,
+	BuildMode.HOSPITAL: 5000,
+	BuildMode.FIRE_STATION: 3500,
+	BuildMode.POLICE_STATION: 3500,
 	BuildMode.DEMOLISH: 0
 }
 const MODE_COLORS := {
@@ -64,7 +72,11 @@ const MODE_COLORS := {
 	BuildMode.COMMERCIAL: Color(0.25, 0.52, 0.88),
 	BuildMode.INDUSTRIAL: Color(0.85, 0.62, 0.22),
 	BuildMode.PARK: Color(0.12, 0.55, 0.30),
-	BuildMode.BRIDGE: Color(0.48, 0.49, 0.52)
+	BuildMode.BRIDGE: Color(0.48, 0.49, 0.52),
+	BuildMode.SCHOOL: Color(0.92, 0.78, 0.30),
+	BuildMode.HOSPITAL: Color(0.88, 0.36, 0.40),
+	BuildMode.FIRE_STATION: Color(0.86, 0.30, 0.18),
+	BuildMode.POLICE_STATION: Color(0.22, 0.38, 0.72)
 }
 
 func _ready() -> void:
@@ -190,6 +202,10 @@ func _create_ui() -> void:
 	_add_tool_button(row, "商业 $700", BuildMode.COMMERCIAL)
 	_add_tool_button(row, "工业 $600", BuildMode.INDUSTRIAL)
 	_add_tool_button(row, "公园 $300", BuildMode.PARK)
+	_add_tool_button(row, "学校 $2500", BuildMode.SCHOOL)
+	_add_tool_button(row, "医院 $5000", BuildMode.HOSPITAL)
+	_add_tool_button(row, "消防站 $3500", BuildMode.FIRE_STATION)
+	_add_tool_button(row, "警察局 $3500", BuildMode.POLICE_STATION)
 	_add_tool_button(row, "拆除", BuildMode.DEMOLISH)
 	var terrain_row := GridContainer.new()
 	terrain_row.columns = 4
@@ -846,7 +862,7 @@ func _load_city() -> void:
 		if not tile_nodes.has(key):
 			continue
 		var mode := int(saved_tiles[key])
-		if mode < BuildMode.ROAD or (mode > BuildMode.PARK and mode not in [BuildMode.BRIDGE, BuildMode.TUNNEL]):
+		if not _is_valid_build_mode(mode):
 			continue
 		built_tiles[key] = mode
 		var coords: PackedStringArray = key.split(",")
@@ -888,6 +904,9 @@ func _validate_building_levels(saved_levels: Dictionary, saved_tiles: Dictionary
 			return false
 	return true
 
+func _is_valid_build_mode(mode: int) -> bool:
+	return mode in [BuildMode.ROAD, BuildMode.RESIDENTIAL, BuildMode.COMMERCIAL, BuildMode.INDUSTRIAL, BuildMode.PARK, BuildMode.BRIDGE, BuildMode.TUNNEL, BuildMode.SCHOOL, BuildMode.HOSPITAL, BuildMode.FIRE_STATION, BuildMode.POLICE_STATION]
+
 func _validate_saved_tiles(saved_tiles: Dictionary, loaded_grid: CityGrid) -> bool:
 	for key in saved_tiles.keys():
 		if typeof(key) != TYPE_STRING:
@@ -900,7 +919,7 @@ func _validate_saved_tiles(saved_tiles: Dictionary, loaded_grid: CityGrid) -> bo
 		if typeof(saved_tiles[key]) != TYPE_INT:
 			return false
 		var mode := int(saved_tiles[key])
-		if mode < BuildMode.ROAD or (mode > BuildMode.PARK and mode not in [BuildMode.BRIDGE, BuildMode.TUNNEL]):
+		if not _is_valid_build_mode(mode):
 			return false
 		var cell := Vector2i(int(coordinates[0]), int(coordinates[1]))
 		var terrain := int(loaded_grid.get_cell(cell).get("terrain", CityGrid.Terrain.PLAIN))
