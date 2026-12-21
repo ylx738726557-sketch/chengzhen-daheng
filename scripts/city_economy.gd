@@ -92,10 +92,10 @@ static func calculate(built_tiles: Dictionary, building_levels: Dictionary = {})
 	var fire_coverage := 0.0
 	var police_coverage := 0.0
 	if population > 0:
-		education_coverage = minf(100.0, float(counts["schools"] * 100) / float(population))
-		health_coverage = minf(100.0, float(counts["hospitals"] * 150) / float(population))
-		fire_coverage = minf(100.0, float(counts["fire_stations"] * 200) / float(population))
-		police_coverage = minf(100.0, float(counts["police_stations"] * 200) / float(population))
+		education_coverage = minf(100.0, float(counts["schools"] * 10000) / float(population))
+		health_coverage = minf(100.0, float(counts["hospitals"] * 15000) / float(population))
+		fire_coverage = minf(100.0, float(counts["fire_stations"] * 20000) / float(population))
+		police_coverage = minf(100.0, float(counts["police_stations"] * 20000) / float(population))
 	return {
 		"counts": counts,
 		"population": population,
