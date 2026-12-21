@@ -857,6 +857,9 @@ func _run_economy_cycle() -> void:
 	var commercial_count := 0
 	var industrial_count := 0
 	var park_count := 0
+	var road_count := 0
+	var bridge_count := 0
+	var tunnel_count := 0
 	for value in built_tiles.values():
 		match int(value):
 			BuildMode.RESIDENTIAL:
@@ -867,8 +870,19 @@ func _run_economy_cycle() -> void:
 				industrial_count += 1
 			BuildMode.PARK:
 				park_count += 1
+			BuildMode.ROAD:
+				road_count += 1
+			BuildMode.BRIDGE:
+				bridge_count += 1
+			BuildMode.TUNNEL:
+				tunnel_count += 1
+	# Taxes and business revenue are balanced against recurring city upkeep.
+	# Roads, bridges and tunnels have separate maintenance rates so large
+	# infrastructure projects carry a meaningful long-term operating cost.
 	last_income = residential_count * 35 + commercial_count * 110 + industrial_count * 90
-	last_expenses = (residential_count + commercial_count + industrial_count + park_count) * 12
+	var zone_maintenance := (residential_count + commercial_count + industrial_count + park_count) * 12
+	var infrastructure_maintenance := road_count * 3 + bridge_count * 8 + tunnel_count * 10
+	last_expenses = zone_maintenance + infrastructure_maintenance
 	money += last_income - last_expenses
 	if money < 0:
 		happiness = max(0, happiness - 2)
@@ -876,4 +890,7 @@ func _run_economy_cycle() -> void:
 		happiness = min(100, happiness + min(1, park_count))
 	_update_ui()
 	if is_instance_valid(mode_label):
-		mode_label.text = "本期税收 $%d，维护费 $%d，净收入 $%d。" % [last_income, last_expenses, last_income - last_expenses]
+		mode_label.text = "本期收入 $%d（住宅/商业/工业），设施维护 $%d，道路 $%d、桥梁 $%d、隧道 $%d；净收支 $%d。" % [
+			last_income, zone_maintenance, road_count * 3, bridge_count * 8,
+			tunnel_count * 10, last_income - last_expenses
+		]
