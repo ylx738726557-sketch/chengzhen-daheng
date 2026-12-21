@@ -31,7 +31,7 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager "platform-tools" "build-tools;34.0.0" "platforms;android-34" "cmdline-tools;latest"
+          sdkmanager "platform-tools" "build-tools;34.0.0" "platforms;android-34" "cmdline-tools;latest" "ndk;23.2.8568313" "cmake;3.10.2"
 
       - name: Install Godot 4.3 and matching export templates
         uses: chickensoft-games/setup-godot@v1
@@ -78,7 +78,7 @@ jobs:
       - name: Export Android debug APK
         run: |
           mkdir -p build/android
-          godot --headless --path . --export-debug "Android" build/android/TownTycoon-0.1-debug.apk
+          godot --verbose --headless --path . --export-debug "Android" build/android/TownTycoon-0.1-debug.apk
           test -s build/android/TownTycoon-0.1-debug.apk
 
       - name: Upload APK artifact
