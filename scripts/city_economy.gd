@@ -14,7 +14,7 @@ static func calculate(built_tiles: Dictionary) -> Dictionary:
 	var counts := {
 		"residential": 0,
 		"commercial": 0,
-			"industrial": 0,
+		"industrial": 0,
 		"parks": 0,
 		"roads": 0,
 		"bridges": 0,
