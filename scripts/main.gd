@@ -714,24 +714,13 @@ func _add_water_piece(parent: Area3D, piece_name: String, piece_size: Vector3, p
 	parent.add_child(piece)
 
 func _update_population() -> void:
-	var residential_count := 0
-	var commercial_count := 0
-	var industrial_count := 0
-	for value in built_tiles.values():
-		match int(value):
-			BuildMode.RESIDENTIAL:
-				residential_count += 1
-			BuildMode.COMMERCIAL:
-				commercial_count += 1
-			BuildMode.INDUSTRIAL:
-				industrial_count += 1
-	population = residential_count * 20
-	jobs = commercial_count * 20 + industrial_count * 30
-	employed = mini(population, jobs)
-	unemployment_rate = 0.0 if population == 0 else float(population - employed) / float(population)
-	# Demand reacts to the balance between available homes, workers and jobs.
-	residential_demand = clampi(50 + int((jobs - population) * 2), 0, 100)
-	commercial_demand = clampi(50 + int((population - jobs) * 2), 0, 100)
+	var economy := CityEconomy.calculate(built_tiles)
+	population = int(economy["population"])
+	jobs = int(economy["jobs"])
+	employed = int(economy["employed"])
+	unemployment_rate = float(economy["unemployment_rate"])
+	residential_demand = int(economy["residential_demand"])
+	commercial_demand = int(economy["commercial_demand"])
 
 func _save_city() -> void:
 	var save_data := {
@@ -871,47 +860,18 @@ func _process(delta: float) -> void:
 		_run_economy_cycle()
 
 func _run_economy_cycle() -> void:
-	var residential_count := 0
-	var commercial_count := 0
-	var industrial_count := 0
-	var park_count := 0
-	var road_count := 0
-	var bridge_count := 0
-	var tunnel_count := 0
-	for value in built_tiles.values():
-		match int(value):
-			BuildMode.RESIDENTIAL:
-				residential_count += 1
-			BuildMode.COMMERCIAL:
-				commercial_count += 1
-			BuildMode.INDUSTRIAL:
-				industrial_count += 1
-			BuildMode.PARK:
-				park_count += 1
-			BuildMode.ROAD:
-				road_count += 1
-			BuildMode.BRIDGE:
-				bridge_count += 1
-			BuildMode.TUNNEL:
-				tunnel_count += 1
-	# Taxes and business revenue are balanced against recurring city upkeep.
-	# Roads, bridges and tunnels have separate maintenance rates so large
-	# infrastructure projects carry a meaningful long-term operating cost.
+	var economy := CityEconomy.calculate(built_tiles)
 	_update_population()
-	last_income = residential_count * 35 + commercial_count * 110 + industrial_count * 90
-	var zone_maintenance := (residential_count + commercial_count + industrial_count + park_count) * 12
-	var infrastructure_maintenance := road_count * 3 + bridge_count * 8 + tunnel_count * 10
-	last_expenses = zone_maintenance + infrastructure_maintenance
-	money += last_income - last_expenses
-	if money < 0:
-		happiness = max(0, happiness - 2)
-	elif unemployment_rate > 0.5:
+	last_income = int(economy["income"])
+	last_expenses = int(economy["expenses"])
+	money += int(economy["net"])
+	if money < 0 or unemployment_rate > 0.5:
 		happiness = max(0, happiness - 2)
 	else:
-		happiness = min(100, happiness + min(1, park_count))
+		happiness = min(100, happiness + min(1, int(economy["counts"]["parks"])))
 	_update_ui()
 	if is_instance_valid(mode_label):
-		mode_label.text = "净收支 $%d；就业 %d/%d（失业率 %.0f%%）；住宅需求 %d%%、商业需求 %d%%。" % [
-			last_income - last_expenses, employed, jobs, unemployment_rate * 100.0,
-			residential_demand, commercial_demand
+		mode_label.text = "净收支 $%d（收入 $%d / 支出 $%d）；就业 %d/%d（失业率 %.0f%%）；住宅需求 %d%%、商业需求 %d%%。" % [
+			int(economy["net"]), last_income, last_expenses, employed, jobs,
+			unemployment_rate * 100.0, residential_demand, commercial_demand
 		]
