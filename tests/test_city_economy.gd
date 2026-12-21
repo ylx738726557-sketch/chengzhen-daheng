@@ -42,5 +42,16 @@ func _initialize() -> void:
 	assert(is_equal_approx(homes_only["unemployment_rate"], 1.0))
 	assert(homes_only["residential_demand"] == 0)
 	assert(homes_only["commercial_demand"] == 100)
+
+	var upgraded := Economy.calculate(
+		{"0,0": 2, "1,0": 3, "2,0": 4},
+		{"0,0": 1, "1,0": 2, "2,0": 3}
+	)
+	assert(upgraded["population"] == 20)
+	assert(upgraded["jobs"] == 130)
+	assert(upgraded["employed"] == 20)
+	assert(upgraded["income"] == 525)
+	assert(upgraded["zone_maintenance"] == 84)
+	assert(upgraded["net"] == 441)
 	print("CityEconomy tests passed.")
 	quit()
