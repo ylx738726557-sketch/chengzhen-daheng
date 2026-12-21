@@ -9,6 +9,10 @@ const INDUSTRIAL := 4
 const PARK := 5
 const BRIDGE := 6
 const TUNNEL := 12
+const SCHOOL := 13
+const HOSPITAL := 14
+const FIRE_STATION := 15
+const POLICE_STATION := 16
 
 static func calculate(built_tiles: Dictionary, building_levels: Dictionary = {}) -> Dictionary:
 	var counts := {
@@ -18,7 +22,11 @@ static func calculate(built_tiles: Dictionary, building_levels: Dictionary = {})
 		"parks": 0,
 		"roads": 0,
 		"bridges": 0,
-		"tunnels": 0
+		"tunnels": 0,
+		"schools": 0,
+		"hospitals": 0,
+		"fire_stations": 0,
+		"police_stations": 0
 	}
 	var residential_capacity := 0
 	var commercial_jobs := 0
@@ -54,6 +62,18 @@ static func calculate(built_tiles: Dictionary, building_levels: Dictionary = {})
 				counts["bridges"] += 1
 			TUNNEL:
 				counts["tunnels"] += 1
+			SCHOOL:
+				counts["schools"] += 1
+				upgraded_zone_maintenance += 40
+			HOSPITAL:
+				counts["hospitals"] += 1
+				upgraded_zone_maintenance += 60
+			FIRE_STATION:
+				counts["fire_stations"] += 1
+				upgraded_zone_maintenance += 45
+			POLICE_STATION:
+				counts["police_stations"] += 1
+				upgraded_zone_maintenance += 45
 
 	var population: int = residential_capacity
 	var jobs: int = commercial_jobs + industrial_jobs
@@ -67,6 +87,15 @@ static func calculate(built_tiles: Dictionary, building_levels: Dictionary = {})
 	var bridge_maintenance: int = counts["bridges"] * 8
 	var tunnel_maintenance: int = counts["tunnels"] * 10
 	var expenses := zone_maintenance + road_maintenance + bridge_maintenance + tunnel_maintenance
+	var education_coverage := 0.0
+	var health_coverage := 0.0
+	var fire_coverage := 0.0
+	var police_coverage := 0.0
+	if population > 0:
+		education_coverage = minf(100.0, float(counts["schools"] * 100) / float(population))
+		health_coverage = minf(100.0, float(counts["hospitals"] * 150) / float(population))
+		fire_coverage = minf(100.0, float(counts["fire_stations"] * 200) / float(population))
+		police_coverage = minf(100.0, float(counts["police_stations"] * 200) / float(population))
 	return {
 		"counts": counts,
 		"population": population,
@@ -80,6 +109,10 @@ static func calculate(built_tiles: Dictionary, building_levels: Dictionary = {})
 		"road_maintenance": road_maintenance,
 		"bridge_maintenance": bridge_maintenance,
 		"tunnel_maintenance": tunnel_maintenance,
+		"education_coverage": education_coverage,
+		"health_coverage": health_coverage,
+		"fire_coverage": fire_coverage,
+		"police_coverage": police_coverage,
 		"expenses": expenses,
 		"net": income - expenses
 	}
