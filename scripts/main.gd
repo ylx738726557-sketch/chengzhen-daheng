@@ -384,9 +384,14 @@ func _apply_building(tile: Area3D, mode: BuildMode) -> void:
 	zone_mat.albedo_color = MODE_COLORS[mode]
 	zone_mat.roughness = 0.92
 	mesh_instance.material_override = zone_mat
-	var building := MeshInstance3D.new()
-	var box := BoxMesh.new()
+	_create_building_visual(tile, mode)
+
+func _create_building_visual(tile: Area3D, mode: BuildMode) -> void:
+	var grid: Vector2i = tile.get_meta("grid")
 	var level := clampi(int(building_levels.get("%d,%d" % [grid.x, grid.y], 1)), 1, 3)
+	var building := MeshInstance3D.new()
+	building.name = "BuildingVisual"
+	var box := BoxMesh.new()
 	box.size = Vector3(0.95, 0.65 + float(level - 1) * 0.35, 0.95)
 	building.mesh = box
 	var building_mat := StandardMaterial3D.new()
@@ -749,8 +754,10 @@ func _upgrade_selected_building() -> void:
 	money -= upgrade_cost
 	building_levels[selected_tile_key] = current_level + 1
 	var tile: Area3D = tile_nodes[selected_tile_key]
-	_reset_tile_visual(tile, tile.get_meta("grid"))
-	_apply_building(tile, mode)
+	for child in tile.get_children():
+		if child.name == "BuildingVisual":
+			child.queue_free()
+	_create_building_visual(tile, mode)
 	_update_population()
 	_update_ui()
 	mode_label.text = "建筑升级成功：等级 %d → %d，花费 $%d。人口/岗位与收入将同步提升。" % [current_level, current_level + 1, upgrade_cost]
